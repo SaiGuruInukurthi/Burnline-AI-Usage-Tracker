@@ -33,6 +33,7 @@ changing before changing it.
 | `macos/Burnline/` | The app target: entry point, scenes, assets. A **synchronised folder**: Xcode picks up any file placed there, so never add file references to the project by hand. |
 | `macos/Packages/` | The Swift package: every library module (`BurnlineCore`, `BurnlineStore`, `BurnlineProviders`, `BurnlineServices`, `BurnlineUI`) and their tests |
 | `macos/scripts/` | License-header check, coverage report and gate, icon generator |
+| `windows/` | The Windows port: C# projects mirroring `macos/Packages` (Core, Store, Providers, Services, UI) plus app wiring, built in phases against the same contracts. `.agent/` inside it is local-only working context, untracked |
 | `shared/schema/` | Migrations, bundled into the app |
 | `shared/pricing/` | Append-only price history and model aliases, generated, bundled |
 | `shared/corpus/` | The comparison units ("as many words as…"), bundled |
@@ -95,6 +96,34 @@ open -n --env BURNLINE_STORE_DIR=/path/to/scratch \
 Keychain prompt an ad-hoc signed build would raise at every launch, and
 `BURNLINE_DEFAULTS_SUITE` keeps preferences and onboarding apart. Release
 builds ignore all three. See [development](docs/development.md#running-a-debug-build-safely).
+
+## The Windows port
+
+A native Windows build lives in `windows/`, against the same contracts and
+the same shared schema. It is built in phases, data before visuals, per a
+master plan kept (untracked, on purpose) in `windows/.agent/PLAN.md`, with
+its progress ledger in `windows/.agent/PROGRESS.md` and settled decisions in
+`windows/.agent/DECISIONS.md`. Read the ledger before working there.
+
+- **Isolation.** The port owns everything under `windows/`. It touches
+  nothing else in the root except `shared/` (the conformance corpus both
+  platforms' tests read) and this file. Never edit `macos/`, `docs/` or
+  `.github/` from Windows work.
+- **No Windows CI yet.** Deliberate: nothing is added to or changed in the
+  workflows for the Windows build until the owner calls for it. The suites,
+  the `.cs` header check, the coverage floor and the performance gate run
+  locally, and their figures go in the ledger.
+- **Benchmarks.** The Windows build targets the same budgets as the figures
+  in [performance](docs/performance.md) and reports its own measured numbers
+  at every phase gate; nothing is claimed without a measurement.
+- **.NET.** The SDK (10, LTS) is the only machine-wide requirement; every
+  UI dependency is an AGPL-compatible NuGet package pinned in
+  `windows/.agent/DECISIONS.md`. Build and test from the CLI; Visual Studio
+  is not required. Debug builds run on a scratch store only, as above.
+- **The Mac rules apply unchanged**: money in integer nanodollars, the
+  schema only ever applied from `shared/schema`, providers read-only,
+  credentials read at the moment of use and never kept, the AGPL header on
+  every `.cs` file, and tests named after their edge-case identifiers.
 
 ## Rules for code
 

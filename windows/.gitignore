@@ -1,0 +1,10 @@
+# The port's own ignores, so the root .gitignore is never touched.
+
+# Local-only agent working context.
+.agent/
+
+# .NET build output.
+bin/
+obj/
+.vs/
+*.user
