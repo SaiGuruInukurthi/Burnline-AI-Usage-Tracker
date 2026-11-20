@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Burnline.Smoke.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Burnline — Windows toolchain smoke">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+        <TextBlock FontSize="28" FontWeight="SemiBold" Text="WinUI 3, built from the CLI" />
+        <TextBlock FontSize="14" Text="If you can read this, the toolchain gate has passed." />
+    </StackPanel>
+</Window>
