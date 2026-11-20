@@ -6,6 +6,7 @@
 //  Licensed under the GNU Affero General Public License v3. See LICENSE and NOTICE.
 //
 
+using BurnlineStore.Database;
 using Microsoft.Data.Sqlite;
 
 namespace BurnlineStore.Schema;
@@ -39,7 +40,7 @@ public sealed class SchemaRunner(IReadOnlyList<SchemaFile> files, TimeProvider c
         // else touches its header, as the contracts require; a file created
         // earlier is switched below, with one VACUUM.
         var fresh = !File.Exists(databasePath) || new FileInfo(databasePath).Length == 0;
-        using var connection = Open(databasePath, fresh);
+        using var connection = BurnlineConnection.Open(databasePath, fresh);
         var current = ReadVersion(connection);
         if (current > LatestVersion)
             throw new SchemaTooNewException(current, LatestVersion);
@@ -59,27 +60,10 @@ public sealed class SchemaRunner(IReadOnlyList<SchemaFile> files, TimeProvider c
     }
 
     /// <summary>
-    /// This implementation's own connection settings: write-ahead logging,
-    /// checked foreign keys, a busy timeout rather than an error when the
-    /// Mac app holds the file, and synchronous NORMAL — WAL's usual safe
-    /// choice. On a file being created, incremental auto-vacuum is set
-    /// first: journal mode initializes the header, and the flag only takes
-    /// before that.
+    /// This implementation's own connection settings live in
+    /// <see cref="BurnlineConnection"/>, shared with every reader of the
+    /// file, so nothing is opened two ways.
     /// </summary>
-    private static SqliteConnection Open(string databasePath, bool creating)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
-        var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString());
-        connection.Open();
-        if (creating)
-            Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL");
-        Execute(connection, "PRAGMA journal_mode = WAL");
-        Execute(connection, "PRAGMA foreign_keys = ON");
-        Execute(connection, "PRAGMA busy_timeout = 5000");
-        Execute(connection, "PRAGMA synchronous = NORMAL");
-        return connection;
-    }
 
     /// <summary>
     /// A file created earlier, before this rule, is switched to incremental

@@ -38,13 +38,20 @@ public class SchemaTooNewException(int found, int understood)
 /// </summary>
 public static class SchemaBundle
 {
+    private static IReadOnlyList<SchemaFile>? bundled;
+
+    /// <summary>The highest version the bundled migrations reach.</summary>
+    public static int LatestVersion => Default().Max(file => file.Version);
+
     /// <summary>The migrations bundled beside the assembly.</summary>
     public static IReadOnlyList<SchemaFile> Default()
     {
+        if (bundled is not null)
+            return bundled;
         var directory = Path.Combine(AppContext.BaseDirectory, "schema");
         if (!Directory.Exists(directory))
             throw new SchemaException($"no bundled schema directory at {directory}");
-        return FromDirectory(directory);
+        return bundled = FromDirectory(directory);
     }
 
     public static IReadOnlyList<SchemaFile> FromDirectory(string directory)

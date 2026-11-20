@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "provenance": {
+    "authoredBy": "windows-port",
+    "authoredAtUtc": "2026-11-21T00:00:00Z",
+    "authoredSchemaVersion": 6,
+    "targetSchemaVersion": 14,
+    "note": "Interim corpus authored from shared/schema by the Windows port. The Mac-authored database owed by the owner supersedes it, with expected figures from the Mac suite; until then both suits read these figures against this database."
+  },
+  "zone": "America/New_York",
+  "anchors": {
+    "firstEventTimestampUtc": 1793337000,
+    "lastEventTimestampUtc": 1793690100
+  },
+  "halfEvenTie": {
+    "sourceEventId": "corpus-0006",
+    "costNanos": 2,
+    "note": "two input tokens at 1,250,000 nanodollars per million is 2.5 exactly; half-even keeps 2"
+  },
+  "totals": {
+    "events": 16,
+    "inputTokens": 1277102,
+    "cachedInputTokens": 2192000,
+    "cacheWriteTokens": 45000,
+    "cacheWrite1hTokens": 10000,
+    "outputTokens": 484500,
+    "reasoningTokens": 8000,
+    "costNanos": 7692402,
+    "unpricedEvents": 2
+  },
+  "byProvider": [
+    {
+      "events": 10,
+      "costNanos": 2886150,
+      "unpricedEvents": 2,
+      "key": "claude_code"
+    },
+    {
+      "events": 6,
+      "costNanos": 4806252,
+      "unpricedEvents": 0,
+      "key": "codex"
+    }
+  ],
+  "localDays": [
+    {
+      "date": "2026-10-30",
+      "startUtc": 1793332800,
+      "endUtc": 1793419200,
+      "events": 4,
+      "inputTokens": 711500,
+      "cachedInputTokens": 1920000,
+      "cacheWriteTokens": 40000,
+      "cacheWrite1hTokens": 10000,
+      "outputTokens": 302000,
+      "reasoningTokens": 8000,
+      "costNanos": 5286500,
+      "unpricedEvents": 1
+    },
+    {
+      "date": "2026-10-31",
+      "startUtc": 1793419200,
+      "endUtc": 1793505600,
+      "events": 4,
+      "inputTokens": 155002,
+      "cachedInputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheWrite1hTokens": 0,
+      "outputTokens": 87000,
+      "reasoningTokens": 0,
+      "costNanos": 645002,
+      "unpricedEvents": 1
+    },
+    {
+      "date": "2026-11-01",
+      "startUtc": 1793505600,
+      "endUtc": 1793595600,
+      "events": 5,
+      "inputTokens": 392400,
+      "cachedInputTokens": 262000,
+      "cacheWriteTokens": 5000,
+      "cacheWrite1hTokens": 0,
+      "outputTokens": 69000,
+      "reasoningTokens": 0,
+      "costNanos": 1457050,
+      "unpricedEvents": 0
+    },
+    {
+      "date": "2026-11-02",
+      "startUtc": 1793595600,
+      "endUtc": 1793682000,
+      "events": 2,
+      "inputTokens": 17500,
+      "cachedInputTokens": 10000,
+      "cacheWriteTokens": 0,
+      "cacheWrite1hTokens": 0,
+      "outputTokens": 26000,
+      "reasoningTokens": 0,
+      "costNanos": 294250,
+      "unpricedEvents": 0
+    },
+    {
+      "date": "2026-11-03",
+      "startUtc": 1793682000,
+      "endUtc": 1793768400,
+      "events": 1,
+      "inputTokens": 700,
+      "cachedInputTokens": 0,
+      "cacheWriteTokens": 0,
+      "cacheWrite1hTokens": 0,
+      "outputTokens": 500,
+      "reasoningTokens": 0,
+      "costNanos": 9600,
+      "unpricedEvents": 0
+    }
+  ]
+}

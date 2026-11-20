@@ -8,4 +8,7 @@
     <Project Path="Packages/Tests/BurnlineCoreTests/BurnlineCoreTests.csproj" />
     <Project Path="Packages/Tests/BurnlineStoreTests/BurnlineStoreTests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/CorpusGen/CorpusGen.csproj" />
+  </Folder>
 </Solution>
