@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Packages/" />
+  <Folder Name="/Packages/Sources/">
+    <Project Path="Packages/Sources/BurnlineCore/BurnlineCore.csproj" />
+    <Project Path="Packages/Sources/BurnlineStore/BurnlineStore.csproj" />
+  </Folder>
+  <Folder Name="/Packages/Tests/">
+    <Project Path="Packages/Tests/BurnlineCoreTests/BurnlineCoreTests.csproj" />
+    <Project Path="Packages/Tests/BurnlineStoreTests/BurnlineStoreTests.csproj" />
+  </Folder>
+</Solution>
