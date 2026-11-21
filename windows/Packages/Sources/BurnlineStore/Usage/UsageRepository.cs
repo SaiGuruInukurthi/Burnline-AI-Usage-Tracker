@@ -7,8 +7,11 @@
 //
 
 using BurnlineCore.Money;
+using BurnlineCore.Pricing;
 using BurnlineCore.Usage;
 using BurnlineStore.Database;
+using BurnlineStore.Ingestion;
+using BurnlineStore.Repositories;
 using BurnlineStore.Schema;
 using Microsoft.Data.Sqlite;
 
@@ -104,6 +107,131 @@ public sealed class UsageRepository(string databasePath, int understoodSchemaVer
 
     private static long? NullableLong(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetInt64(ordinal);
+
+    /// <summary>
+    /// Inserts <paramref name="events"/> inside the transaction the caller
+    /// holds, and returns how many rows were added or completed.
+    ///
+    /// Deduplication is on (provider, source event id), which is what makes
+    /// re-reading a file safe. A repeat replaces the stored event only when
+    /// it is more complete: providers write streaming snapshots of one
+    /// response, and the later snapshot carries the final output count.
+    /// Order does not matter, so the most complete snapshot always wins.
+    ///
+    /// An event from compacted history is skipped here as well as in the
+    /// batch's admission pass, because this insert also serves callers that
+    /// have not judged: history that old lives only in the rollups, and an
+    /// event from it would be counted twice.
+    /// </summary>
+    internal static int Insert(BurnlineDatabase database, SqliteConnection connection,
+                               SqliteTransaction transaction, IReadOnlyList<EventInsert> events,
+                               long createdAtSeconds)
+    {
+        using var statement = new SqliteCommand(
+            """
+            INSERT INTO usage_events (
+              provider_id, model_id, session_id, project_id, timestamp,
+              input_tokens, cached_input_tokens, cache_write_tokens, cache_write_1h_tokens,
+              output_tokens, reasoning_tokens, service_tier,
+              pricing_version_id, cost_nanos, pricing_confidence,
+              source_file_id, source_event_id, source_schema_version, source_offset,
+              created_at, cache_savings_nanos)
+            VALUES ($provider, $model, $session, $project, $at,
+                    $input, $cached, $write, $write1h, $output, $reasoning, $tier,
+                    $version, $cost, $confidence,
+                    $file, $event, $schema, $offset, $created, $savings)
+            ON CONFLICT (provider_id, source_event_id) DO UPDATE SET
+              model_id = excluded.model_id,
+              session_id = excluded.session_id,
+              project_id = excluded.project_id,
+              timestamp = excluded.timestamp,
+              input_tokens = excluded.input_tokens,
+              cached_input_tokens = excluded.cached_input_tokens,
+              cache_write_tokens = excluded.cache_write_tokens,
+              cache_write_1h_tokens = excluded.cache_write_1h_tokens,
+              output_tokens = excluded.output_tokens,
+              reasoning_tokens = excluded.reasoning_tokens,
+              service_tier = excluded.service_tier,
+              pricing_version_id = excluded.pricing_version_id,
+              cost_nanos = excluded.cost_nanos,
+              pricing_confidence = excluded.pricing_confidence,
+              cache_savings_nanos = excluded.cache_savings_nanos,
+              source_file_id = excluded.source_file_id,
+              source_schema_version = excluded.source_schema_version,
+              source_offset = excluded.source_offset
+            WHERE excluded.output_tokens > usage_events.output_tokens
+               OR (excluded.output_tokens = usage_events.output_tokens
+                   AND excluded.input_tokens + excluded.cached_input_tokens + excluded.cache_write_tokens
+                     > usage_events.input_tokens + usage_events.cached_input_tokens
+                       + usage_events.cache_write_tokens)
+            """,
+            connection, transaction);
+
+        var sourceFiles = new SourceFiles();
+        var rates = new Dictionary<long, TokenRates?>();
+        var late = new LateHistory(connection, transaction);
+        var changed = 0;
+
+        // The statement is prepared once and its parameters re-bound per
+        // event, the prepared-statement reuse a batch import lives on.
+        var parameters = new Dictionary<string, SqliteParameter>();
+        foreach (var name in Names)
+        {
+            var parameter = statement.CreateParameter();
+            parameter.ParameterName = name;
+            statement.Parameters.Add(parameter);
+            parameters[name] = parameter;
+        }
+
+        foreach (var @event in events)
+        {
+            if (!late.Accepts(@event.TimestampSeconds, @event.ProviderId))
+                continue;
+            if (@event.Cost.IsPriced && !rates.ContainsKey(@event.Cost.PricingVersionId))
+            {
+                rates[@event.Cost.PricingVersionId] =
+                    PricingRepository.RatesOfVersion(connection, transaction, @event.Cost.PricingVersionId);
+            }
+            var pricing = new PricingColumns(@event.Cost, @event.Tokens,
+                id => rates.TryGetValue(id, out var versionRates) ? versionRates : null);
+            var sourceFileId = sourceFiles.Id(connection, transaction, @event.ProviderId,
+                                             @event.SourceType, @event.File);
+
+            parameters["$provider"].Value = @event.ProviderId;
+            parameters["$model"].Value = Box(@event.ModelId);
+            parameters["$session"].Value = @event.SessionId;
+            parameters["$project"].Value = Box(@event.ProjectId);
+            parameters["$at"].Value = @event.TimestampSeconds;
+            parameters["$input"].Value = @event.Tokens.Input;
+            parameters["$cached"].Value = @event.Tokens.CachedInput;
+            parameters["$write"].Value = @event.Tokens.CacheWrite;
+            parameters["$write1h"].Value = @event.Tokens.CacheWriteOneHour;
+            parameters["$output"].Value = @event.Tokens.Output;
+            parameters["$reasoning"].Value = @event.Tokens.Reasoning;
+            parameters["$tier"].Value = Box(@event.ServiceTier);
+            parameters["$version"].Value = Box(pricing.VersionId);
+            parameters["$cost"].Value = Box(pricing.CostNanos);
+            parameters["$confidence"].Value = Box(pricing.Confidence);
+            parameters["$file"].Value = sourceFileId;
+            parameters["$event"].Value = @event.EventId;
+            parameters["$schema"].Value = Box(@event.SchemaVersion);
+            parameters["$offset"].Value = Box(@event.Offset);
+            parameters["$created"].Value = createdAtSeconds;
+            parameters["$savings"].Value = Box(pricing.CacheSavingsNanos);
+            changed += statement.ExecuteNonQuery();
+        }
+        return changed;
+    }
+
+    private static readonly string[] Names =
+    [
+        "$provider", "$model", "$session", "$project", "$at", "$input", "$cached", "$write", "$write1h",
+        "$output", "$reasoning", "$tier", "$version", "$cost", "$confidence", "$file", "$event",
+        "$schema", "$offset", "$created", "$savings",
+    ];
+
+    private static object Box(object? value) => value ?? DBNull.Value;
+
 
     private static Nanodollars? NullableNanodollars(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : new Nanodollars(reader.GetInt64(ordinal));
