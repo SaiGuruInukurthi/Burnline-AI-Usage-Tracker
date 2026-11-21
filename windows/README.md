@@ -1,0 +1,86 @@
+# Burnline for Windows
+
+A native Windows build of Burnline, against the same contracts and the same
+shared schema as the macOS app. C# / .NET 10, WinUI 3 when there is
+something to show; until then, everything here is buildable and testable
+from the command line, with no Visual Studio required.
+
+The rules this port follows are in [the root AGENTS.md](../AGENTS.md), the
+binding interface in [the contracts](../docs/contracts.md), and every tricky
+case in [the edge-case register](../docs/edge-cases.md). Where a page of the
+root docs disagrees with the code, the docs win.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `Burnline.slnx` | The solution: every library, test project and tool below |
+| `Packages/Sources/BurnlineCore` | Money (integer nanodollars), time (local calendar days), usage models, pricing vocabulary — imports nothing of Burnline |
+| `Packages/Sources/BurnlineStore` | The schema runner, connection, repositories, ingestion writer, pricing, compaction — SQLite lives only here |
+| `Packages/Sources/BurnlineProviders` | The Claude Code and Codex adapters, line and zstd reading, project identity |
+| `Packages/Sources/BurnlineServices` | Services that drive the store: the pricing updater today, the sync engine, quota and notifications to come |
+| `Packages/Tests/` | One test project per library, xUnit v3, every guard proven to bite |
+| `smoke/` | The WinUI 3 smoke window that proved the UI toolchain |
+| `tools/CorpusGen` | Regenerates the shared conformance corpus's database |
+| `scripts/` | The AGPL header check |
+| `.agent/` | Local-only working context (plan, ledger, notes) — untracked on purpose |
+
+The dependency rule matches the Mac: Core imports nothing; Store imports
+Core; Providers import Core and Store; Services import all three; UI (to
+come) imports Core and Services, never Store.
+
+## Building and testing
+
+The only machine-wide requirement is the .NET 10 SDK. If the SDK is
+installed per-user, invoke it by its full path
+(`%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`); a machine-wide install makes
+bare `dotnet` work.
+
+```sh
+dotnet test --solution Burnline.slnx          # from this directory; all 225 tests
+powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
+dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
+```
+
+`global.json` selects Microsoft.Testing.Platform as the test runner: plain
+`dotnet test` uses it through `--solution`. When a `--filter` matches no
+tests in one assembly, that assembly reports zero tests run — read each
+assembly's line, not just the exit code.
+
+Tests that read this machine's real provider history are opt-in and skipped
+unless their variable is set; see the root AGENTS.md for the same rule on
+the Mac side:
+
+```sh
+$env:BURNLINE_REAL_HISTORY = "1"; dotnet test --solution Burnline.slnx --filter "FullyQualifiedName~RealHistory"
+```
+
+## What exists, and what does not
+
+Built and proven against the edge-case register: the schema runner and its
+backups (EC-D3/D6/D9), the money and pricing math with integer round-half-even
+(EC-R-series), the local calendar that never divides an epoch (EC-T-series),
+the conformance corpus both platforms' suites read, both provider adapters
+(Codex validated against real zstd rollouts, Claude against invented
+fixtures — there is no login on this machine), the ingestion writer with
+more-complete-wins dedup (EC-U3, EC-I-series), the pricing updater whose
+files can never move a recorded price (EC-R4/R9), and compaction that keeps
+every figure (EC-D7/D8/D10/D11).
+
+Not built yet: the sync engine that watches provider files continuously,
+quota, notifications, the tray and dashboard, packaging, and the full visual
+layer. Nothing here ships; figures for the performance budgets are measured
+at each phase gate before a phase is called done.
+
+## Debug runs
+
+A debug build never opens the real database: unreleased migrations would
+move it. Run against a scratch store, as the root AGENTS.md describes for
+the Mac, keeping `BURNLINE_STORE_DIR`-style separation until the Windows
+app grows its own launch flags.
+
+## Licence
+
+AGPL-3.0 with the attribution term of Section 7(b); see the root `LICENSE`
+and `NOTICE`. Every `.cs` file carries the header, and `scripts\check-headers.ps1`
+enforces it.
