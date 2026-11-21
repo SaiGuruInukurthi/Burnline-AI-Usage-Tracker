@@ -7,6 +7,7 @@
 //
 
 using BurnlineCore.Providers;
+using BurnlineStore.Compaction;
 using BurnlineStore.Ingestion;
 using BurnlineStore.Repositories;
 using BurnlineStore.Schema;
@@ -98,6 +99,13 @@ public sealed class BurnlineDatabase : IDisposable
     public ProjectRepository Projects => new(this);
     public SessionRepository Sessions => new(this);
     public IngestionWriter Ingestion => new(this);
+    public Compactor Compaction => new(this);
+    public Maintenance Maintenance => new(this);
+
+    /// <summary>The live connection, for the file-level statements SQLite
+    /// refuses inside a transaction (VACUUM, the planner-statistics
+    /// refresh). Only the store's own maintenance code uses it.</summary>
+    internal SqliteConnection Connection => connection;
 
     /// <summary>The clock's current instant, in whole UTC seconds. Every row a
     /// transaction stamps takes it once, so one batch has one timestamp.</summary>
