@@ -90,6 +90,13 @@ internal sealed record CodexLimits(
 }
 
 /// <summary>
+/// How to reach the app-server when the command is not "codex" on this
+/// machine: the executable and its whole argument line. WSL uses this to
+/// ask the app-server inside a distribution through wsl.exe.
+/// </summary>
+public sealed record CodexCommand(string Exe, string Args);
+
+/// <summary>
 /// Reads Codex's quota by asking its own app-server, which makes the
 /// authenticated request with the login Codex keeps. Burnline never sees
 /// that login. This is also the only source that reports banked resets.
@@ -100,7 +107,9 @@ public sealed class CodexAppServerReader : IQuotaReader
     public const string Source = "codex_app_server";
 
     private readonly IProcessLauncher launcher;
-    private readonly ExecutableLocator locator;
+    private readonly ExecutableLocator? locator;
+    private readonly Func<CodexCommand>? command;
+    private readonly string notInstalledLabel;
     private readonly TimeProvider clock;
     private readonly string workingDirectory;
     private readonly double timeoutSeconds;
@@ -112,11 +121,14 @@ public sealed class CodexAppServerReader : IQuotaReader
     {
     }
 
-    internal CodexAppServerReader(IProcessLauncher launcher, ExecutableLocator locator,
-                                   TimeProvider clock, string workingDirectory, double timeoutSeconds)
+    internal CodexAppServerReader(IProcessLauncher launcher, ExecutableLocator? locator,
+                                   TimeProvider clock, string workingDirectory, double timeoutSeconds,
+                                   Func<CodexCommand>? command = null, string? notInstalledLabel = null)
     {
         this.launcher = launcher;
         this.locator = locator;
+        this.command = command;
+        this.notInstalledLabel = notInstalledLabel ?? "Codex";
         this.clock = clock;
         this.workingDirectory = workingDirectory;
         this.timeoutSeconds = timeoutSeconds;
@@ -153,16 +165,29 @@ public sealed class CodexAppServerReader : IQuotaReader
     /// opt-in probe that prints its shape.</summary>
     internal async Task<byte[]> RawResponseAsync()
     {
-        string? codex = locator.Find("codex");
-        if (codex is null) throw new QuotaReadException(QuotaReadError.NotInstalled("Codex"));
+        string executablePath;
+        string arguments;
+        if (command is { } how)
+        {
+            var plan = how();
+            executablePath = plan.Exe;
+            arguments = plan.Args;
+        }
+        else
+        {
+            string? codex = locator?.Find("codex");
+            if (codex is null) throw new QuotaReadException(QuotaReadError.NotInstalled(notInstalledLabel));
+            executablePath = codex;
+            arguments = "app-server";
+        }
         ILineProcess process;
         try
         {
-            process = launcher.Launch(codex, "app-server", workingDirectory);
+            process = launcher.Launch(executablePath, arguments, workingDirectory);
         }
         catch
         {
-            throw new QuotaReadException(QuotaReadError.NotInstalled("Codex"));
+            throw new QuotaReadException(QuotaReadError.NotInstalled(notInstalledLabel));
         }
         using (process)
         {

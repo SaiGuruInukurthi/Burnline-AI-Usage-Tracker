@@ -116,7 +116,7 @@ public sealed class QuotaActorTests : IDisposable
 
         await actor.RefreshAsync(ProviderKeys.Codex);
         // Nothing about the window changed, so history gains no row.
-        Assert.Equal(1, database.Quota.History(ProviderKeys.Codex, "five_hour", 0).Count);
+        Assert.Single(database.Quota.History(ProviderKeys.Codex, "five_hour", 0));
     }
 
     [Fact(DisplayName = "An unchanged window is recorded anyway once an hour has passed")]
