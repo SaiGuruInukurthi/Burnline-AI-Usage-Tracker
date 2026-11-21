@@ -79,6 +79,11 @@ public sealed class DependencyRuleTests
                 case "BurnlineStore":
                     Assert.Equal(["Microsoft.Data.Sqlite"], packages);
                     break;
+                case "BurnlineProviders":
+                    // The reading layer needs zstd and nothing else; JSON and
+                    // hashing come with the framework.
+                    Assert.Equal(["ZstdSharp.Port"], packages);
+                    break;
                 default:
                     // Later modules choose their packages with their phase.
                     break;

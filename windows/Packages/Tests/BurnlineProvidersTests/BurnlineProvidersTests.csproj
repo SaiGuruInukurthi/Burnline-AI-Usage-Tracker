@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sources\BurnlineProviders\BurnlineProviders.csproj" />
+    <ProjectReference Include="..\..\Sources\BurnlineCore\BurnlineCore.csproj" />
+    <ProjectReference Include="..\..\Sources\BurnlineStore\BurnlineStore.csproj" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
+  </ItemGroup>
+
+</Project>
