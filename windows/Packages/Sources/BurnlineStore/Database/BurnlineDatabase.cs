@@ -99,6 +99,7 @@ public sealed class BurnlineDatabase : IDisposable
     public ProjectRepository Projects => new(this);
     public SessionRepository Sessions => new(this);
     public IngestionWriter Ingestion => new(this);
+    public QuotaRepository Quota => new(this);
     public Compactor Compaction => new(this);
     public Maintenance Maintenance => new(this);
 

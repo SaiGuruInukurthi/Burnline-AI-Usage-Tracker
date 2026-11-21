@@ -8,8 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="BurnlineServicesTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BurnlineCore\BurnlineCore.csproj" />
     <ProjectReference Include="..\BurnlineStore\BurnlineStore.csproj" />
+    <ProjectReference Include="..\BurnlineProviders\BurnlineProviders.csproj" />
   </ItemGroup>
 
 </Project>
