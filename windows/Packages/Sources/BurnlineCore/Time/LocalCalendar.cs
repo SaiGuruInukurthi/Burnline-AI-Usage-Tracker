@@ -21,9 +21,18 @@ namespace BurnlineCore.Time;
 /// arithmetic of our own, and folds, gaps and skipped dates all come out
 /// right.
 /// </summary>
-public sealed class LocalCalendar(TimeZoneInfo zone)
+public sealed class LocalCalendar(TimeZoneInfo zone, DayOfWeek firstDayOfWeek = DayOfWeek.Sunday)
 {
     private const long SecondsPerDay = 24 * 60 * 60;
+
+    /// <summary>The zone every edge is derived from.</summary>
+    public TimeZoneInfo Zone => zone;
+
+    /// <summary>
+    /// The day a week starts on, from the user's culture: Sunday for
+    /// en-US. Only the week window consults it.
+    /// </summary>
+    public DayOfWeek FirstDayOfWeek => firstDayOfWeek;
 
     // Day arithmetic stays well inside these bounds, and the bisection
     // window below depends on them: no real zone shifts clocks by more
@@ -64,6 +73,41 @@ public sealed class LocalCalendar(TimeZoneInfo zone)
     /// may be two calendar dates later when a date was skipped.
     /// </summary>
     public LocalDay NextDay(LocalDay day) => DayContaining(day.EndUtcSeconds);
+
+    /// <summary>
+    /// The week containing the instant, beginning on the configured first
+    /// weekday. Built by walking day boundaries rather than asking the
+    /// runtime for a week interval: around a date the zone skipped, a
+    /// ready-made week would name days that do not exist. A week here is
+    /// the run of consecutive days whose position after the first weekday
+    /// keeps increasing, so a week missing a day is simply shorter.
+    /// </summary>
+    public TimeWindow WeekContaining(long utcSeconds)
+    {
+        var day = DayContaining(utcSeconds);
+        var first = day;
+        while (true)
+        {
+            var previous = DayContaining(first.StartUtcSeconds - 1);
+            if (PositionInWeek(previous.StartUtcSeconds) >= PositionInWeek(first.StartUtcSeconds)) break;
+            first = previous;
+        }
+        var last = day;
+        while (true)
+        {
+            var next = DayContaining(last.EndUtcSeconds);
+            if (PositionInWeek(next.StartUtcSeconds) <= PositionInWeek(last.StartUtcSeconds)) break;
+            last = next;
+        }
+        return new TimeWindow(first.StartUtcSeconds, last.EndUtcSeconds);
+    }
+
+    /// <summary>Days after the configured first weekday: 0 for the first day of a week.</summary>
+    private int PositionInWeek(long utcSeconds)
+    {
+        var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(utcSeconds), zone);
+        return ((int)local.DayOfWeek - (int)firstDayOfWeek + 7) % 7;
+    }
 
     /// <summary>
     /// A date the zone never reached — skipped whole by a clock change —

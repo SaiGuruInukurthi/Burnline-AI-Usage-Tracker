@@ -100,8 +100,16 @@ public sealed class BurnlineDatabase : IDisposable
     public SessionRepository Sessions => new(this);
     public IngestionWriter Ingestion => new(this);
     public QuotaRepository Quota => new(this);
+    public NotificationRepository Notifications => new(this);
     public Compactor Compaction => new(this);
     public Maintenance Maintenance => new(this);
+
+    /// <summary>
+    /// The narrow reads the notification service lives on: a window's cost
+    /// and processed tokens. The dashboard's aggregation service, when it
+    /// arrives, supersedes these for everything else.
+    /// </summary>
+    internal AggregationReads Aggregation => new(this);
 
     /// <summary>The live connection, for the file-level statements SQLite
     /// refuses inside a transaction (VACUUM, the planner-statistics

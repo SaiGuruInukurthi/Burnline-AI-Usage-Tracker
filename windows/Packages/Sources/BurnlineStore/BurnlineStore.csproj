@@ -14,6 +14,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The service layer reads the store's internal aggregation helpers:
+         the notification service lives on them until the dashboard's
+         aggregation service supersedes them. -->
+    <InternalsVisibleTo Include="BurnlineServices" />
+    <InternalsVisibleTo Include="BurnlineStoreTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BurnlineCore\BurnlineCore.csproj" />
   </ItemGroup>
 
