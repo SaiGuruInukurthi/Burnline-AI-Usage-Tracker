@@ -47,4 +47,16 @@ public sealed record ProjectIdentity
         ProjectIdentityKind.GitRoot => "git_root",
         _ => "path",
     };
+
+    /// <summary>
+    /// The identity the columns describe. The kind column is trusted only
+    /// in the three spellings the kinds themselves write; anything else
+    /// reads as a plain path identity.
+    /// </summary>
+    public static ProjectIdentity FromColumn(string kindColumn, string key) => kindColumn switch
+    {
+        "git_remote" => GitRemote(key),
+        "git_root" => GitRoot(key),
+        _ => Path(key),
+    };
 }

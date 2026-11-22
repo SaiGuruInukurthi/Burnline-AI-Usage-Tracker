@@ -535,7 +535,7 @@ public sealed class AggregationRepository(BurnlineDatabase database)
     internal static long BucketAtOrAfter(long utcSeconds) =>
         utcSeconds / BurnlineDatabase.BucketSeconds + (utcSeconds % BurnlineDatabase.BucketSeconds > 0 ? 1 : 0);
 
-    private static string Json(object value) => JsonSerializer.Serialize(value);
+    internal static string Json(object value) => JsonSerializer.Serialize(value);
 
     private static void Bind(SqliteCommand command, List<(string Name, object Value)> parameters)
     {

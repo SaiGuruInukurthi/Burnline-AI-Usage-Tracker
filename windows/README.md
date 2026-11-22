@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 525 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 624 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 ```
@@ -68,9 +68,12 @@ files can never move a recorded price (EC-R4/R9), compaction that keeps
 every figure (EC-D7/D8/D10/D11), the quota system with banked resets the
 provider's own tools report (EC-Q-series), WSL discovery that never boots
 a stopped distro, notifications that announce each limit, reset and
-milestone exactly once, and the sync engine that drives all of it —
+milestone exactly once, the sync engine that drives all of it —
 watching native directories, sweeping every five minutes, compacting a
-day at a time. The phase-2 budgets are measured on a release build: an
+day at a time — and, feeding the coming interface, the aggregation,
+status and catalog reads the dashboard and tray will bind to: ranges
+resolved on the calendar with edges exact to the second, live activity,
+the heat scale, project rename/merge, and a change feed no view polls. The phase-2 budgets are measured on a release build: an
 idle sync 2 ms, 24,017 events/s sustained insert rate, 112 bytes stored
 per event.
 

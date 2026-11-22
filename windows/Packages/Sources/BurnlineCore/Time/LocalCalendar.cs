@@ -284,7 +284,8 @@ public sealed class LocalCalendar(TimeZoneInfo zone, DayOfWeek firstDayOfWeek = 
         _ => throw new ArgumentOutOfRangeException(nameof(width)),
     };
 
-    private TimeWindow DayWindow(long utcSeconds)
+    /// <summary>The local day's window, half-open, on the zone's own clock.</summary>
+    public TimeWindow DayWindow(long utcSeconds)
     {
         var day = DayContaining(utcSeconds);
         return new TimeWindow(day.StartUtcSeconds, day.EndUtcSeconds);

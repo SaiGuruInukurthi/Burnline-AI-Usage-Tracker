@@ -6,6 +6,7 @@
 //  Licensed under the GNU Affero General Public License v3. See LICENSE and NOTICE.
 //
 
+using BurnlineCore.Models;
 using BurnlineStore.Database;
 using Microsoft.Data.Sqlite;
 
@@ -49,5 +50,39 @@ public sealed class SessionRepository(BurnlineDatabase database)
         find.Parameters.AddWithValue("$provider", providerId);
         find.Parameters.AddWithValue("$session", sourceSessionId);
         return Convert.ToInt64(find.ExecuteScalar());
+    }
+
+    /// <summary>
+    /// The sessions with these ids, in no particular order; unknown ids are
+    /// left out. The provider's key travels with each, so the reader never
+    /// has to look it up.
+    /// </summary>
+    public IReadOnlyList<Session> Sessions(IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count == 0) return Array.Empty<Session>();
+        return database.Read(connection =>
+        {
+            using var command = new SqliteCommand(
+                """
+                SELECT s.id, s.source_session_id, s.project_id, s.started_at, s.ended_at, p.key
+                FROM sessions s JOIN providers p ON p.id = s.provider_id
+                WHERE s.id IN (SELECT value FROM json_each($ids))
+                """,
+                connection);
+            command.Parameters.AddWithValue("$ids", AggregationRepository.Json(ids.ToArray()));
+            using var reader = command.ExecuteReader();
+            var sessions = new List<Session>();
+            while (reader.Read())
+            {
+                sessions.Add(new Session(
+                    reader.GetInt64(0),
+                    reader.GetString(5),
+                    reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                    reader.GetInt64(3),
+                    reader.IsDBNull(4) ? null : reader.GetInt64(4)));
+            }
+            return (IReadOnlyList<Session>)sessions;
+        });
     }
 }
