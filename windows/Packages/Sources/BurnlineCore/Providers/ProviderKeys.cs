@@ -17,4 +17,15 @@ public static class ProviderKeys
 {
     public const string ClaudeCode = "claude_code";
     public const string Codex = "codex";
+
+    /// <summary>
+    /// The name the interface shows for a provider key, the same one the
+    /// schema's providers table carries as its display name.
+    /// </summary>
+    public static string DisplayName(string key) => key switch
+    {
+        ClaudeCode => "Claude Code",
+        Codex => "Codex",
+        _ => key,
+    };
 }

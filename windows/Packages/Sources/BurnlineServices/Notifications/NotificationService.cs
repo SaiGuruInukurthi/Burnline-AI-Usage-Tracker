@@ -195,9 +195,9 @@ public sealed class NotificationService
         try
         {
             var day = planner.Calendar.DayContaining(now);
-            var dayCost = database.Aggregation.TotalsIn(day.StartUtcSeconds, day.EndUtcSeconds).Cost;
+            var dayCost = database.TotalsRead.TotalsIn(day.StartUtcSeconds, day.EndUtcSeconds).Cost;
             var week = planner.Calendar.WeekContaining(now);
-            var weekCost = database.Aggregation.TotalsIn(week.StartUtcSeconds, week.EndUtcSeconds).Cost;
+            var weekCost = database.TotalsRead.TotalsIn(week.StartUtcSeconds, week.EndUtcSeconds).Cost;
             var firedNow = LoadFired();
             var alerts = planner.SpendAlerts(dayCost, weekCost, now, firedNow);
             await DeliverAsync(alerts);
@@ -248,9 +248,9 @@ public sealed class NotificationService
     /// <summary>Lifetime processed tokens, or zero before anything is tracked.</summary>
     private double LifetimeTokens()
     {
-        var earliest = database.Aggregation.Earliest();
+        var earliest = database.TotalsRead.Earliest();
         if (earliest is not long start) return 0;
-        return database.Aggregation.TotalsIn(start, NowSeconds()).ProcessedTokens;
+        return database.TotalsRead.TotalsIn(start, NowSeconds()).ProcessedTokens;
     }
 
     private HashSet<AlertKey> LoadFired()

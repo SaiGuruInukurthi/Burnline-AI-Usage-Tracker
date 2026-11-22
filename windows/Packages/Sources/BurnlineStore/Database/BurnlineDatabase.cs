@@ -106,10 +106,23 @@ public sealed class BurnlineDatabase : IDisposable
 
     /// <summary>
     /// The narrow reads the notification service lives on: a window's cost
-    /// and processed tokens. The dashboard's aggregation service, when it
-    /// arrives, supersedes these for everything else.
+    /// and processed tokens. The aggregation repository below answers
+    /// everything the dashboard asks.
     /// </summary>
-    internal AggregationReads Aggregation => new(this);
+    internal AggregationReads TotalsRead => new(this);
+
+    /// <summary>
+    /// The aggregation queries: series, breakdowns, session counts, the
+    /// figures every chart and table shows.
+    /// </summary>
+    public AggregationRepository Aggregation => new(this);
+
+    /// <summary>The provider keys by their row ids, as seeded at open.</summary>
+    internal IReadOnlyDictionary<string, long> ProviderIds => providerIds;
+
+    /// <summary>The provider row ids by their keys, as seeded at open.</summary>
+    internal IReadOnlyDictionary<long, string> ProvidersById =>
+        providerIds.ToDictionary(pair => pair.Value, pair => pair.Key);
 
     /// <summary>The live connection, for the file-level statements SQLite
     /// refuses inside a transaction (VACUUM, the planner-statistics

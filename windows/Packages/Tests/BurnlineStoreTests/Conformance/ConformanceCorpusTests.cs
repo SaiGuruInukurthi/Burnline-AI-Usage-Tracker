@@ -85,12 +85,12 @@ public sealed class ConformanceCorpusTests
 
         var totals = UsageTotals.Sum(events);
         Assert.Equal(Long(totalsFigures, "events"), totals.Events);
-        Assert.Equal(Long(totalsFigures, "inputTokens"), totals.InputTokens);
-        Assert.Equal(Long(totalsFigures, "cachedInputTokens"), totals.CachedInputTokens);
-        Assert.Equal(Long(totalsFigures, "cacheWriteTokens"), totals.CacheWriteTokens);
-        Assert.Equal(Long(totalsFigures, "cacheWrite1hTokens"), totals.CacheWrite1hTokens);
-        Assert.Equal(Long(totalsFigures, "outputTokens"), totals.OutputTokens);
-        Assert.Equal(Long(totalsFigures, "reasoningTokens"), totals.ReasoningTokens);
+        Assert.Equal(Long(totalsFigures, "inputTokens"), totals.Tokens.Input);
+        Assert.Equal(Long(totalsFigures, "cachedInputTokens"), totals.Tokens.CachedInput);
+        Assert.Equal(Long(totalsFigures, "cacheWriteTokens"), totals.Tokens.CacheWrite);
+        Assert.Equal(Long(totalsFigures, "cacheWrite1hTokens"), totals.Tokens.CacheWriteOneHour);
+        Assert.Equal(Long(totalsFigures, "outputTokens"), totals.Tokens.Output);
+        Assert.Equal(Long(totalsFigures, "reasoningTokens"), totals.Tokens.Reasoning);
         Assert.Equal(Long(totalsFigures, "costNanos"), totals.Cost.Value);
         Assert.Equal(Long(totalsFigures, "unpricedEvents"), totals.UnpricedEvents);
     }
@@ -118,12 +118,12 @@ public sealed class ConformanceCorpusTests
             Assert.Equal(Long(expectedDay, "startUtc"), day.Day.StartUtcSeconds);
             Assert.Equal(Long(expectedDay, "endUtc"), day.Day.EndUtcSeconds);
             Assert.Equal(Long(expectedDay, "events"), day.Totals.Events);
-            Assert.Equal(Long(expectedDay, "inputTokens"), day.Totals.InputTokens);
-            Assert.Equal(Long(expectedDay, "cachedInputTokens"), day.Totals.CachedInputTokens);
-            Assert.Equal(Long(expectedDay, "cacheWriteTokens"), day.Totals.CacheWriteTokens);
-            Assert.Equal(Long(expectedDay, "cacheWrite1hTokens"), day.Totals.CacheWrite1hTokens);
-            Assert.Equal(Long(expectedDay, "outputTokens"), day.Totals.OutputTokens);
-            Assert.Equal(Long(expectedDay, "reasoningTokens"), day.Totals.ReasoningTokens);
+            Assert.Equal(Long(expectedDay, "inputTokens"), day.Totals.Tokens.Input);
+            Assert.Equal(Long(expectedDay, "cachedInputTokens"), day.Totals.Tokens.CachedInput);
+            Assert.Equal(Long(expectedDay, "cacheWriteTokens"), day.Totals.Tokens.CacheWrite);
+            Assert.Equal(Long(expectedDay, "cacheWrite1hTokens"), day.Totals.Tokens.CacheWriteOneHour);
+            Assert.Equal(Long(expectedDay, "outputTokens"), day.Totals.Tokens.Output);
+            Assert.Equal(Long(expectedDay, "reasoningTokens"), day.Totals.Tokens.Reasoning);
             Assert.Equal(Long(expectedDay, "costNanos"), day.Totals.Cost.Value);
             Assert.Equal(Long(expectedDay, "unpricedEvents"), day.Totals.UnpricedEvents);
         }

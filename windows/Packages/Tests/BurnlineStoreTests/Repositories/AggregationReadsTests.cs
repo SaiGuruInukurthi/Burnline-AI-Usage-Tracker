@@ -92,7 +92,7 @@ public sealed class AggregationReadsTests
             costNanos: 1_000_000_000, cached: 100);
         InsertEvent(database, provider, file, BucketEdge + 20, "e2", input: 1_000, output: 200);
 
-        var totals = database.Aggregation.TotalsIn(BucketEdge, BucketEdge + 30);
+        var totals = database.TotalsRead.TotalsIn(BucketEdge, BucketEdge + 30);
 
         Assert.Equal(2L, totals.Events);
         Assert.Equal(2_000L, totals.InputTokens);
@@ -116,7 +116,7 @@ public sealed class AggregationReadsTests
 
         // [BucketEdge, BucketEdge + 1900): two whole quarters through the
         // rollups, the last partial one from the events.
-        var totals = database.Aggregation.TotalsIn(BucketEdge, BucketEdge + 1_900);
+        var totals = database.TotalsRead.TotalsIn(BucketEdge, BucketEdge + 1_900);
         Assert.Equal(3L, totals.Events);
         Assert.Equal(3_000L, totals.InputTokens);
         Assert.Equal(600L, totals.OutputTokens);
@@ -137,16 +137,16 @@ public sealed class AggregationReadsTests
         // The quarter from BucketEdge + 900 falls inside compacted history:
         // its events are gone in a really compacted store, and the read
         // honours the boundary rather than counting what may remain.
-        var compactedEdge = database.Aggregation.TotalsIn(BucketEdge + 900, BucketEdge + 1_000);
+        var compactedEdge = database.TotalsRead.TotalsIn(BucketEdge + 900, BucketEdge + 1_000);
         Assert.Equal(0L, compactedEdge.Events);
 
         // The whole-quarter part above the boundary still counts, through
         // the rollups, which compaction leaves in place.
-        var whole = database.Aggregation.TotalsIn(BucketEdge, BucketEdge + 1_800);
+        var whole = database.TotalsRead.TotalsIn(BucketEdge, BucketEdge + 1_800);
         Assert.Equal(2L, whole.Events);
 
         // And the quarter after the boundary reads its events.
-        var live = database.Aggregation.TotalsIn(BucketEdge + 1_800, BucketEdge + 1_900);
+        var live = database.TotalsRead.TotalsIn(BucketEdge + 1_800, BucketEdge + 1_900);
         Assert.Equal(1L, live.Events);
     }
 
@@ -155,7 +155,7 @@ public sealed class AggregationReadsTests
     {
         using var scratch = new TestDirectory();
         using var database = Open(scratch);
-        Assert.Null(database.Aggregation.Earliest());
+        Assert.Null(database.TotalsRead.Earliest());
 
         // The insert trigger writes the event's rollup row at once, so the
         // earliest instant is the first bucket's start, before any event
@@ -163,7 +163,7 @@ public sealed class AggregationReadsTests
         var file = SeedSourceFile(database, ProviderKeys.Codex, "a.jsonl");
         var provider = database.ProviderId(ProviderKeys.Codex);
         InsertEvent(database, provider, file, BucketEdge + 10, "e1");
-        Assert.Equal(BucketEdge, database.Aggregation.Earliest());
+        Assert.Equal(BucketEdge, database.TotalsRead.Earliest());
 
         // Compaction removed the event; the rollup keeps the history.
         SetCompactedBefore(database, BucketEdge + 900);
@@ -174,7 +174,7 @@ public sealed class AggregationReadsTests
             delete.Parameters.AddWithValue("$boundary", BucketEdge + 900);
             delete.ExecuteNonQuery();
         });
-        Assert.Equal(BucketEdge, database.Aggregation.Earliest());
+        Assert.Equal(BucketEdge, database.TotalsRead.Earliest());
     }
 
     [Fact]
@@ -182,11 +182,11 @@ public sealed class AggregationReadsTests
     {
         using var scratch = new TestDirectory();
         using var database = Open(scratch);
-        var empty = database.Aggregation.TotalsIn(0, 86_400);
+        var empty = database.TotalsRead.TotalsIn(0, 86_400);
         Assert.Equal(0L, empty.Events);
         Assert.Equal(0L, empty.ProcessedTokens);
 
-        var inverted = database.Aggregation.TotalsIn(86_400, 0);
+        var inverted = database.TotalsRead.TotalsIn(86_400, 0);
         Assert.Equal(0L, inverted.Events);
     }
 }
