@@ -7,6 +7,7 @@
 //
 
 using BurnlineStore.Database;
+using BurnlineStore.Manifests;
 using Microsoft.Data.Sqlite;
 
 namespace BurnlineStore.Repositories;
@@ -68,6 +69,74 @@ public sealed class ModelRepository(BurnlineDatabase database)
     public ModelResolution Resolve(string providerKey, string? raw, long atSeconds) =>
         database.Write((connection, transaction) =>
             Resolve(connection, transaction, database.ProviderId(providerKey), raw, atSeconds, database.NowEpochSeconds));
+
+    /// <summary>Brings the database in line with the bundled manifest. Adds
+    /// and updates; never deletes, because events already point at these
+    /// rows.</summary>
+    public void Sync(ModelAliasManifest manifest)
+    {
+        var now = database.NowEpochSeconds;
+        database.Write((connection, transaction) =>
+        {
+            foreach (var (key, entry) in manifest.Providers)
+            {
+                // A provider this database does not know is skipped, exactly
+                // as the Mac skips a key its ProviderKey enum lacks.
+                long providerId;
+                try
+                {
+                    providerId = database.ProviderId(key);
+                }
+                catch (StoreException)
+                {
+                    continue;
+                }
+                foreach (var model in entry.Models)
+                {
+                    var modelId = UpsertModel(connection, transaction, providerId, model.Canonical, model.Display,
+                                              model.Family, ModelKind.Model, now);
+                    foreach (var alias in model.Aliases ?? [])
+                        InsertAlias(connection, transaction, providerId, alias, modelId);
+                }
+                foreach (var name in entry.NonModels)
+                    UpsertModel(connection, transaction, providerId, name, name, family: null, ModelKind.NonModel, now);
+            }
+            return 0;
+        });
+    }
+
+    /// <summary>The schema's uniqueness constraint includes valid_from, and
+    /// SQLite treats NULLs as distinct, so an open-ended alias is checked by
+    /// hand. Re-syncing the same manifest must add nothing.</summary>
+    private static void InsertAlias(SqliteConnection connection, SqliteTransaction transaction, long providerId,
+                                     ModelAlias alias, long modelId)
+    {
+        using (var exists = new SqliteCommand(
+                   """
+                   SELECT EXISTS (SELECT 1 FROM model_aliases
+                                  WHERE provider_id = $provider AND raw_model_name = $name AND valid_from IS $from)
+                   """,
+                   connection, transaction))
+        {
+            exists.Parameters.AddWithValue("$provider", providerId);
+            exists.Parameters.AddWithValue("$name", alias.Raw);
+            exists.Parameters.AddWithValue("$from", (object?)alias.ValidFromSeconds ?? DBNull.Value);
+            if (Convert.ToInt64(exists.ExecuteScalar()) != 0)
+                return;
+        }
+        using var insert = new SqliteCommand(
+            """
+            INSERT INTO model_aliases (provider_id, raw_model_name, model_id, valid_from, valid_until, source)
+            VALUES ($provider, $name, $model, $from, $until, 'bundled')
+            """,
+            connection, transaction);
+        insert.Parameters.AddWithValue("$provider", providerId);
+        insert.Parameters.AddWithValue("$name", alias.Raw);
+        insert.Parameters.AddWithValue("$model", modelId);
+        insert.Parameters.AddWithValue("$from", (object?)alias.ValidFromSeconds ?? DBNull.Value);
+        insert.Parameters.AddWithValue("$until", (object?)alias.ValidUntilSeconds ?? DBNull.Value);
+        insert.ExecuteNonQuery();
+    }
 
     /// <summary>Resolves inside a transaction the caller holds, so a batch of
     /// events and the models they create commit together.

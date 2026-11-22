@@ -28,6 +28,21 @@ public sealed class Maintenance
 
     public Maintenance(BurnlineDatabase database) => this.database = database;
 
+    /// <summary>For the app's quit: fast, and skipped on failure.</summary>
+    public void AtQuit()
+    {
+        try
+        {
+            using var optimize = new SqliteCommand("PRAGMA optimize", database.Connection);
+            optimize.ExecuteNonQuery();
+        }
+        catch (SqliteException)
+        {
+            // Quit must never hang on a store that has just failed; the next
+            // launch's maintenance pass does this again properly.
+        }
+    }
+
     /// <summary>Prunes old parser errors, returns free pages to the disk, and
     /// lets SQLite refresh its planner statistics. Run daily and at
     /// quit.</summary>

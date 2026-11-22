@@ -18,7 +18,7 @@ root docs disagrees with the code, the docs win.
 | `Packages/Sources/BurnlineCore` | Money (integer nanodollars), time (local calendar days), usage models, pricing vocabulary — imports nothing of Burnline |
 | `Packages/Sources/BurnlineStore` | The schema runner, connection, repositories, ingestion writer, pricing, compaction — SQLite lives only here |
 | `Packages/Sources/BurnlineProviders` | The Claude Code and Codex adapters, line and zstd reading, project identity |
-| `Packages/Sources/BurnlineServices` | Services that drive the store: the pricing updater today, the sync engine, quota and notifications to come |
+| `Packages/Sources/BurnlineServices` | Services that drive the store: the pricing updater, the sync engine (actor, reconciler, watcher, maintenance), the quota actor and notifications |
 | `Packages/Tests/` | One test project per library, xUnit v3, every guard proven to bite |
 | `smoke/` | The WinUI 3 smoke window that proved the UI toolchain |
 | `tools/CorpusGen` | Regenerates the shared conformance corpus's database |
@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 225 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 525 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 ```
@@ -64,13 +64,19 @@ the conformance corpus both platforms' suites read, both provider adapters
 (Codex validated against real zstd rollouts, Claude against invented
 fixtures — there is no login on this machine), the ingestion writer with
 more-complete-wins dedup (EC-U3, EC-I-series), the pricing updater whose
-files can never move a recorded price (EC-R4/R9), and compaction that keeps
-every figure (EC-D7/D8/D10/D11).
+files can never move a recorded price (EC-R4/R9), compaction that keeps
+every figure (EC-D7/D8/D10/D11), the quota system with banked resets the
+provider's own tools report (EC-Q-series), WSL discovery that never boots
+a stopped distro, notifications that announce each limit, reset and
+milestone exactly once, and the sync engine that drives all of it —
+watching native directories, sweeping every five minutes, compacting a
+day at a time. The phase-2 budgets are measured on a release build: an
+idle sync 2 ms, 24,017 events/s sustained insert rate, 112 bytes stored
+per event.
 
-Not built yet: the sync engine that watches provider files continuously,
-quota, notifications, the tray and dashboard, packaging, and the full visual
-layer. Nothing here ships; figures for the performance budgets are measured
-at each phase gate before a phase is called done.
+Not built yet: the app itself — the tray, the dashboard, packaging, and
+the full visual layer. Nothing here ships; figures for the performance
+budgets are measured at each phase gate before a phase is called done.
 
 ## Debug runs
 

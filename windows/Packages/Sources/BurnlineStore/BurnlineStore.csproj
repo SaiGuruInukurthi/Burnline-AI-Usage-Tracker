@@ -19,6 +19,9 @@
          aggregation service supersedes them. -->
     <InternalsVisibleTo Include="BurnlineServices" />
     <InternalsVisibleTo Include="BurnlineStoreTests" />
+    <!-- The services' tests drive the live connection for the file-level
+         statements (WAL checkpoints) the performance gate measures. -->
+    <InternalsVisibleTo Include="BurnlineServicesTests" />
   </ItemGroup>
 
   <ItemGroup>

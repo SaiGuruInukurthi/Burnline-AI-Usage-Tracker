@@ -70,6 +70,76 @@ public sealed class SourceStateRepository(BurnlineDatabase database)
         database.Write((connection, transaction) => Save(connection, transaction, providerId, state));
     }
 
+    /// <summary>Every state of one provider, keyed by the file it belongs to.
+    /// The caller plans its reads from this snapshot, then removes the keys
+    /// of files the provider no longer lists.</summary>
+    public Dictionary<string, SourceState> States(string providerKey)
+    {
+        var providerId = database.ProviderId(providerKey);
+        return database.Read(connection =>
+        {
+            var states = new Dictionary<string, SourceState>();
+            using var select = new SqliteCommand(
+                """
+                SELECT source_identifier, inode, file_size, last_modified_at, last_offset,
+                       last_event_identifier, last_scan_at, resume_state, last_modified_nanoseconds
+                FROM source_states WHERE provider_id = $provider
+                """,
+                connection);
+            select.Parameters.AddWithValue("$provider", providerId);
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                states[reader.GetString(0)] = new SourceState(
+                    providerKey: providerKey, identifier: reader.GetString(0),
+                    inode: reader.IsDBNull(1) ? null : reader.GetInt64(1),
+                    fileSize: reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                    lastModifiedAtSeconds: reader.IsDBNull(3) ? null : reader.GetInt64(3),
+                    lastOffset: reader.GetInt64(4),
+                    lastEventIdentifier: reader.IsDBNull(5) ? null : reader.GetString(5),
+                    lastScanAtSeconds: reader.IsDBNull(6) ? null : reader.GetInt64(6),
+                    resumeState: reader.IsDBNull(7) ? null : reader.GetString(7),
+                    lastModifiedNanoseconds: reader.IsDBNull(8) ? null : reader.GetInt64(8));
+            }
+            return states;
+        });
+    }
+
+    /// <summary>Forgets where every file was read to, between syncs, so the
+    /// next pass reads each from the start. Events before the compaction
+    /// boundary are dropped on insert, so compacted history is never counted
+    /// twice.</summary>
+    public void RemoveAll()
+    {
+        database.Write((connection, transaction) =>
+        {
+            using var remove = new SqliteCommand("DELETE FROM source_states", connection, transaction);
+            remove.ExecuteNonQuery();
+            return 0;
+        });
+    }
+
+    /// <summary>Forgets the states of files the provider no longer lists, so
+    /// a deleted transcript does not keep a stale row forever.</summary>
+    public void Remove(string providerKey, IReadOnlyCollection<string> identifiers)
+    {
+        var providerId = database.ProviderId(providerKey);
+        database.Write((connection, transaction) =>
+        {
+            using var remove = new SqliteCommand(
+                "DELETE FROM source_states WHERE provider_id = $provider AND source_identifier = $identifier",
+                connection, transaction);
+            remove.Parameters.AddWithValue("$provider", providerId);
+            var identifier = remove.Parameters.Add("$identifier", SqliteType.Text);
+            foreach (var path in identifiers)
+            {
+                identifier.Value = path;
+                remove.ExecuteNonQuery();
+            }
+            return 0;
+        });
+    }
+
     internal static SourceState? Load(SqliteConnection connection, SqliteTransaction? transaction,
                                       string providerKey, long providerId, string identifier)
     {
