@@ -18,8 +18,9 @@ namespace BurnlineStore.Database;
 /// <summary>
 /// The open database: one connection, the clock, and the provider rows. The
 /// version is probed before anything opens the file for real, so a database
-/// from a newer build is never touched at all (EC-D6); the migration then
-/// runs, and the providers are seeded so a batch never creates its own.
+/// from a newer build is never touched at all (EC-D6); a restore the user
+/// chose is applied while nothing holds the file; the migration then runs,
+/// and the providers are seeded so a batch never creates its own.
 ///
 /// Writes are transactions the caller closes; one instance is meant to be
 /// owned by one actor, exactly as the app's ingestion actor owns the store on
@@ -30,30 +31,57 @@ public sealed class BurnlineDatabase : IDisposable
     /// <summary>Seconds per rollup bucket. A boundary is always a multiple of it.</summary>
     public const long BucketSeconds = 900;
 
+    /// <summary>The schema version that added per-event cache savings.</summary>
+    private const int CacheSavingsVersion = 9;
+
+    /// <summary>The schema version that queues interrupted pricing recalculations.</summary>
+    private const int PendingRepricingVersion = 11;
+
     private readonly SqliteConnection connection;
     private readonly TimeProvider clock;
     private readonly Dictionary<string, long> providerIds;
 
-    private BurnlineDatabase(SqliteConnection connection, TimeProvider clock, Dictionary<string, long> providerIds)
+    private BurnlineDatabase(
+        SqliteConnection connection, TimeProvider clock, Dictionary<string, long> providerIds, StoreLocation location)
     {
         this.connection = connection;
         this.clock = clock;
         this.providerIds = providerIds;
+        Location = location;
     }
 
-    /// <summary>Opens and migrates the database at <paramref name="databasePath"/>,
-    /// creating it when absent, and returns the live store.</summary>
-    public static BurnlineDatabase Open(string databasePath, TimeProvider clock)
+    /// <summary>Where the database, its lock and its backups live.</summary>
+    public StoreLocation Location { get; }
+
+    /// <summary>Opens and migrates the database at
+    /// <paramref name="databasePath"/>, creating it when absent, and returns
+    /// the live store.</summary>
+    public static BurnlineDatabase Open(string databasePath, TimeProvider clock) =>
+        Open(new StoreLocation(
+                 string.IsNullOrEmpty(Path.GetDirectoryName(databasePath))
+                     ? "."
+                     : Path.GetDirectoryName(databasePath)!,
+                 Path.GetFileName(databasePath)),
+             clock);
+
+    /// <summary>Opens and migrates the database at the location, creating it
+    /// when absent, and returns the live store.</summary>
+    public static BurnlineDatabase Open(StoreLocation location, TimeProvider clock)
     {
+        Directory.CreateDirectory(location.Directory);
+        // A restore the user chose waits for this moment: nothing has the
+        // file open yet.
+        DatabaseBackups.ApplyStagedRestore(location, clock);
+
+        var databaseFile = location.DatabaseFile;
         // The probe opens the file plainly: no journal switch, no pragmas, so
         // a newer file (EC-D6) is refused before anything writes to it, and a
         // file that is not SQLite fails here rather than mid-migration.
-        ProbeVersion(databasePath, SchemaBundle.LatestVersion);
+        var foundVersion = ProbeVersion(databaseFile, SchemaBundle.LatestVersion);
 
-        var backups = Path.Combine(Path.GetDirectoryName(databasePath)!, "backups");
-        new SchemaRunner(SchemaBundle.Default(), clock).Migrate(databasePath, backups);
+        new SchemaRunner(SchemaBundle.Default(), clock).Migrate(databaseFile, location.BackupsDirectory);
 
-        var connection = BurnlineConnection.Open(databasePath, creating: false);
+        var connection = BurnlineConnection.Open(databaseFile, creating: false);
         try
         {
             var now = clock.GetUtcNow().ToUnixTimeSeconds();
@@ -82,7 +110,22 @@ public sealed class BurnlineDatabase : IDisposable
                 while (reader.Read())
                     ids[reader.GetString(1)] = reader.GetInt64(0);
             }
-            return new BurnlineDatabase(connection, clock, ids);
+            var database = new BurnlineDatabase(connection, clock, ids, location);
+
+            // Schema 9 keeps cache savings per event, which only the pricer
+            // can compute; events stored before it get theirs once, here.
+            if (foundVersion is > 0 and < CacheSavingsVersion && SchemaBundle.LatestVersion >= CacheSavingsVersion)
+            {
+                database.Pricing.RepriceAll();
+                if (SchemaBundle.LatestVersion >= PendingRepricingVersion)
+                {
+                    // The full pass already covered every queued version. Clear
+                    // only after success, so a failed or interrupted pass
+                    // retries.
+                    database.Write((c, t) => new SqliteCommand("DELETE FROM pending_repricing", c, t).ExecuteNonQuery());
+                }
+            }
+            return database;
         }
         catch
         {
@@ -103,6 +146,24 @@ public sealed class BurnlineDatabase : IDisposable
     public NotificationRepository Notifications => new(this);
     public Compactor Compaction => new(this);
     public Maintenance Maintenance => new(this);
+    public ExportRepository Exports => new(this);
+
+    /// <summary>The schema version recorded in the file.</summary>
+    public int SchemaVersion() =>
+        Convert.ToInt32(new SqliteCommand("PRAGMA user_version", connection).ExecuteScalar());
+
+    /// <summary>
+    /// A consistent copy of the whole database at <paramref name="file"/>,
+    /// taken while ingestion keeps writing: SQLite copies a snapshot.
+    /// </summary>
+    public void BackupTo(string file)
+    {
+        using var destination = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }
+                .ToString());
+        destination.Open();
+        connection.BackupDatabase(destination);
+    }
 
     /// <summary>
     /// The narrow reads the notification service lives on: a window's cost
@@ -173,11 +234,12 @@ public sealed class BurnlineDatabase : IDisposable
 
     /// <summary>Reads the version recorded in the file without opening it for
     /// use: a plain connection that changes nothing, so a refusal never
-    /// touches the file it refuses.</summary>
-    private static void ProbeVersion(string databasePath, int understoodVersion)
+    /// touches the file it refuses. Returns 0 for a file that is not there
+    /// yet.</summary>
+    private static int ProbeVersion(string databasePath, int understoodVersion)
     {
         if (!File.Exists(databasePath))
-            return;
+            return 0;
         using var probe = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString());
         probe.Open();
@@ -190,6 +252,7 @@ public sealed class BurnlineDatabase : IDisposable
             var found = Convert.ToInt32(version.ExecuteScalar());
             if (found > understoodVersion)
                 throw new SchemaTooNewException(found, understoodVersion);
+            return found;
         }
         catch (SchemaTooNewException)
         {

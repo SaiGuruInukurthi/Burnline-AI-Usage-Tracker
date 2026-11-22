@@ -22,8 +22,6 @@ namespace BurnlineStore.Schema;
 /// </summary>
 public sealed class SchemaRunner(IReadOnlyList<SchemaFile> files, TimeProvider clock)
 {
-    private const int BackupsKept = 3;
-
     /// <summary>The highest version the bundled migrations reach.</summary>
     public int LatestVersion => files.Max(file => file.Version);
 
@@ -48,13 +46,33 @@ public sealed class SchemaRunner(IReadOnlyList<SchemaFile> files, TimeProvider c
         EnsureIncrementalVacuum(connection);
 
         var pending = files.Where(file => file.Version > current).ToArray();
+        string? backupPath = null;
         if (pending.Length > 0 && current > 0)
-            Backup(connection, backupDirectory, current);
-
-        foreach (var file in pending)
         {
-            Apply(connection, file);
-            current = file.Version;
+            // No backup means no migration: the user's data is never put at
+            // risk without a way back.
+            try
+            {
+                backupPath = Backup(connection, backupDirectory, current);
+            }
+            catch (Exception error)
+            {
+                throw new MigrationException(current, null, $"backup failed: {error.Message}");
+            }
+        }
+
+        var before = current;
+        try
+        {
+            foreach (var file in pending)
+            {
+                Apply(connection, file);
+                current = file.Version;
+            }
+        }
+        catch (SchemaException error) when (error is not MigrationException)
+        {
+            throw new MigrationException(before, backupPath, error.Message);
         }
         return current;
     }
@@ -79,22 +97,21 @@ public sealed class SchemaRunner(IReadOnlyList<SchemaFile> files, TimeProvider c
             Execute(connection, "VACUUM");
     }
 
-    private void Backup(SqliteConnection connection, string backupDirectory, int fromVersion)
+    private string Backup(SqliteConnection connection, string backupDirectory, int fromVersion)
     {
         Directory.CreateDirectory(backupDirectory);
-        var stamp = clock.GetUtcNow();
-        // The timestamp leads the name so a name sort is a time sort.
-        var path = Path.Combine(backupDirectory,
-            $"burnline-backup-{stamp:yyyyMMdd'T'HHmmssffffff'Z'}-v{fromVersion:D3}.sqlite");
+        // The moment leads the name so a name sort is a time sort, and the
+        // version names the schema the copy holds; the backups list, the
+        // restore picker and the prune all read this one pattern.
+        var path = DatabaseBackups.NewBackupPath(backupDirectory, fromVersion, clock);
         using var destination = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }
                 .ToString());
         destination.Open();
         connection.BackupDatabase(destination);
 
-        var backups = Directory.EnumerateFiles(backupDirectory, "burnline-backup-*.sqlite").OrderDescending().ToArray();
-        foreach (var old in backups.Skip(BackupsKept))
-            File.Delete(old);
+        DatabaseBackups.Prune(backupDirectory);
+        return path;
     }
 
     private static void Apply(SqliteConnection connection, SchemaFile file)

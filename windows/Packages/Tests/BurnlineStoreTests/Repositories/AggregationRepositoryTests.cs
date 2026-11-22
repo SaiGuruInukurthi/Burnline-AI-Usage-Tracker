@@ -213,7 +213,7 @@ public sealed class AggregationRepositoryTests
         var byProject = database.Aggregation.Series([quarter], Grouping.Project, UsageFilters.None, AggregationSource.Rollups);
 
         // The merged project's row is gone; its usage counts under the root.
-        Assert.Equal(1, byProject[0].Count);
+        Assert.Single(byProject[0]);
         Assert.Equal(2, byProject[0][new GroupKey.OfProject(keep)].Events);
         Assert.Equal(1_500_000, byProject[0][new GroupKey.OfProject(keep)].Tokens.Input);
     }

@@ -37,13 +37,14 @@ public sealed class ChangeFeedTests
         feed.Send(new StatusChange.Storage(new StoreFailure.DiskFull()));
 
         var reader = subscription.Reader;
-        Assert.Equal(new StatusChange.Usage("codex"), await reader.ReadAsync());
-        Assert.IsType<StatusChange.Achievements>(await reader.ReadAsync());
-        var quota = Assert.IsType<StatusChange.Quota>(await reader.ReadAsync());
+        var token = TestContext.Current.CancellationToken;
+        Assert.Equal(new StatusChange.Usage("codex"), await reader.ReadAsync(token));
+        Assert.IsType<StatusChange.Achievements>(await reader.ReadAsync(token));
+        var quota = Assert.IsType<StatusChange.Quota>(await reader.ReadAsync(token));
         Assert.Same(state, quota.State);
-        var recovered = Assert.IsType<StatusChange.Storage>(await reader.ReadAsync());
+        var recovered = Assert.IsType<StatusChange.Storage>(await reader.ReadAsync(token));
         Assert.Null(recovered.Failure);
-        var failed = Assert.IsType<StatusChange.Storage>(await reader.ReadAsync());
+        var failed = Assert.IsType<StatusChange.Storage>(await reader.ReadAsync(token));
         Assert.IsType<StoreFailure.DiskFull>(failed.Failure);
     }
 
@@ -59,8 +60,9 @@ public sealed class ChangeFeedTests
 
         foreach (var subscription in new[] { first, second })
         {
-            Assert.Equal(new StatusChange.Usage("claude_code"), await subscription.Reader.ReadAsync());
-            Assert.IsType<StatusChange.Achievements>(await subscription.Reader.ReadAsync());
+            var token = TestContext.Current.CancellationToken;
+            Assert.Equal(new StatusChange.Usage("claude_code"), await subscription.Reader.ReadAsync(token));
+            Assert.IsType<StatusChange.Achievements>(await subscription.Reader.ReadAsync(token));
         }
     }
 
@@ -91,8 +93,9 @@ public sealed class ChangeFeedTests
         first.Dispose();
         feed.Send(new StatusChange.Usage("codex"));
 
-        Assert.False(await first.Reader.WaitToReadAsync());
-        Assert.True(await second.Reader.WaitToReadAsync());
-        Assert.Equal(new StatusChange.Usage("codex"), await second.Reader.ReadAsync());
+        var token = TestContext.Current.CancellationToken;
+        Assert.False(await first.Reader.WaitToReadAsync(token));
+        Assert.True(await second.Reader.WaitToReadAsync(token));
+        Assert.Equal(new StatusChange.Usage("codex"), await second.Reader.ReadAsync(token));
     }
 }

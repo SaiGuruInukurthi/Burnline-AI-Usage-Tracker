@@ -6,6 +6,7 @@
 //  Licensed under the GNU Affero General Public License v3. See LICENSE and NOTICE.
 //
 
+using BurnlineStore.Database;
 using BurnlineStore.Schema;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
@@ -109,10 +110,15 @@ public sealed class SchemaRunnerTests
         new SchemaRunner(step, TimeProvider.System).Migrate(database, Path.Combine(scratch.Root, "backups"));
 
         var broken = step.Concat(Bundle((2, "CREATE TABLE broken ("))).ToList();
-        var error = Assert.Throws<SchemaException>(
+        var error = Assert.Throws<MigrationException>(
             () => new SchemaRunner(broken, TimeProvider.System).Migrate(database, Path.Combine(scratch.Root, "backups")));
 
+        // The refusal names the version it protected and the copy it took
+        // first, so the interface can offer the way back.
         Assert.Contains("002_test.sql", error.Message);
+        Assert.Equal(1, error.FromVersion);
+        Assert.NotNull(error.BackupPath);
+        Assert.True(File.Exists(error.BackupPath), "the pre-upgrade copy is kept as the way back");
         using var connection = Open(database);
         Assert.Equal(1L, Scalar(connection, "PRAGMA user_version"));
         Assert.Equal("kept", Text(connection, "SELECT note FROM marker"));
@@ -139,18 +145,23 @@ public sealed class SchemaRunnerTests
             new SchemaRunner(upgrade, clock).Migrate(database, backups);
         }
 
-        var files = Directory.EnumerateFiles(backups, "burnline-backup-*.sqlite").ToArray();
-        Assert.Equal(3, files.Length);
-        var kept = files
-            .OrderBy(Path.GetFileName)
-            .Select(file => Path.GetFileName(file)!)
-            .Select(name => name[(name.LastIndexOf("-v") + 2)..^".sqlite".Length])
-            .ToArray();
-        Assert.Equal(new[] { "003", "004", "005" }, kept);
+        var files = DatabaseBackups.List(backups);
+        Assert.Equal(3, files.Count);
+        // Newest first, each named for the version it copied and the moment
+        // it did, so a name sort is a time sort: the copies of versions 3,
+        // 4 and 5 are what survive.
+        Assert.Equal(
+            new[]
+            {
+                "burnline-v5-20261121T000500Z.sqlite",
+                "burnline-v4-20261121T000400Z.sqlite",
+                "burnline-v3-20261121T000300Z.sqlite",
+            },
+            files.Select(file => Path.GetFileName(file)).ToArray());
 
         // The newest backup holds the database as it was before the last
         // upgrade, marker and all: nothing is destroyed as a way to recover.
-        var newest = files.OrderByDescending(Path.GetFileName).First();
+        var newest = files[0];
         using var saved = Open(newest);
         Assert.Equal("kept", Text(saved, "SELECT note FROM marker"));
         Assert.Equal(4L, Scalar(saved, "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'step_%'"));

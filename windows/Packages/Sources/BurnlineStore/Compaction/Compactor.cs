@@ -164,22 +164,14 @@ public sealed class Compactor
             clear.Parameters.AddWithValue("$seconds", BurnlineDatabase.BucketSeconds);
             clear.ExecuteNonQuery();
 
+            // The one SELECT that says what the rollups should hold; the
+            // check that reports drift compares against the same words.
             using var rebuild = new SqliteCommand(
-                """
-                INSERT INTO usage_rollups (bucket, provider_id, model_id, project_id, events, input_tokens,
-                  cached_input_tokens, cache_write_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,
-                  cost_nanos, unpriced_events, cache_savings_nanos, cache_savings_tokens)
-                SELECT timestamp / $seconds, provider_id, coalesce(model_id, 0), coalesce(project_id, 0),
-                  count(*), sum(input_tokens), sum(cached_input_tokens), sum(cache_write_tokens),
-                  sum(cache_write_1h_tokens), sum(output_tokens), sum(reasoning_tokens),
-                  coalesce(sum(cost_nanos), 0), sum(cost_nanos IS NULL), coalesce(sum(cache_savings_nanos), 0),
-                  coalesce(sum(CASE WHEN cache_savings_nanos IS NULL THEN 0
-                                    ELSE cached_input_tokens + cache_write_tokens END), 0)
-                FROM usage_events WHERE timestamp >= (SELECT compacted_before FROM compaction)
-                GROUP BY 1, 2, 3, 4
-                """,
+                "INSERT INTO usage_rollups (bucket, provider_id, model_id, project_id, events, input_tokens,\n" +
+                "  cached_input_tokens, cache_write_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,\n" +
+                "  cost_nanos, unpriced_events, cache_savings_nanos, cache_savings_tokens)\n" +
+                RepairSql.RollupsFromEvents,
                 connection, transaction);
-            rebuild.Parameters.AddWithValue("$seconds", BurnlineDatabase.BucketSeconds);
             rebuild.ExecuteNonQuery();
         });
     }
