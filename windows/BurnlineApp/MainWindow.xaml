@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 Challapalli Harshavardhan Reddy
+  Licensed under the GNU Affero General Public License v3. See LICENSE and NOTICE.
+-->
+<Window
+    x:Class="Burnline.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Burnline">
+
+  <!-- The phase-3 skeleton dashboard: today's figures and the live minute
+       over the read services, with the store's failure surface below. The
+       full dashboard replaces this content in its own block. -->
+  <Grid Padding="36" RowSpacing="12" Background="#1B1B1F">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="Today" FontSize="16" Foreground="#9A9AA5"/>
+    <TextBlock Grid.Row="1" x:Name="TodayText" FontSize="34" FontWeight="SemiBold"
+               Text="Reading your usage…" Foreground="#EDEDF2"/>
+    <TextBlock Grid.Row="2" x:Name="StatusText" FontSize="14" Foreground="#9A9AA5"
+               TextWrapping="Wrap"/>
+
+    <StackPanel Grid.Row="4" x:Name="FailurePanel" Visibility="Collapsed" Spacing="12" Padding="0,12">
+      <TextBlock x:Name="FailureText" FontSize="15" Foreground="#E58989" TextWrapping="Wrap"/>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button x:Name="OpenFolderButton" Content="Open the store folder" Visibility="Collapsed"/>
+        <Button x:Name="StageBackupButton" Content="Stage a backup…" Visibility="Collapsed"/>
+        <Button x:Name="CancelStagedButton" Content="Cancel staged restore" Visibility="Collapsed"/>
+        <Button x:Name="RetryButton" Content="Try again" Visibility="Collapsed"/>
+      </StackPanel>
+    </StackPanel>
+
+    <TextBlock Grid.Row="5" Text="Burnline keeps its figures on this machine only."
+               FontSize="12" Foreground="#6E6E79"/>
+  </Grid>
+</Window>

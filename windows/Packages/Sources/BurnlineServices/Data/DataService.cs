@@ -143,14 +143,21 @@ public sealed class DataService(
     /// Nothing changes until then; a backup that fails its check stages
     /// nothing.
     /// </summary>
-    public RestorePlan StageRestore(string backup)
+    public RestorePlan StageRestore(string backup) => StageRestore(backup, database.Location);
+
+    /// <summary>
+    /// The same staging for when the database could not be opened at all,
+    /// so no instance of this service exists: the app's failure surface
+    /// stages a backup against a store it names itself.
+    /// </summary>
+    public static RestorePlan StageRestore(string backup, StoreLocation location)
     {
         var isFolder = Directory.Exists(backup);
         var file = isFolder ? Path.Combine(backup, BackupDatabaseName) : backup;
-        var staged = Path.Combine(database.Location.Directory, StagedSettingsName);
+        var staged = Path.Combine(location.Directory, StagedSettingsName);
         try
         {
-            var inspection = DatabaseBackups.StageRestore(file, database.Location, SchemaBundle.LatestVersion);
+            var inspection = DatabaseBackups.StageRestore(file, location, SchemaBundle.LatestVersion);
             if (File.Exists(staged))
                 File.Delete(staged);
             var includesSettings = isFolder && File.Exists(Path.Combine(backup, BackupSettingsName));
@@ -160,7 +167,7 @@ public sealed class DataService(
         }
         catch
         {
-            DatabaseBackups.CancelStagedRestore(database.Location);
+            DatabaseBackups.CancelStagedRestore(location);
             try { File.Delete(staged); } catch (IOException) { }
             throw;
         }

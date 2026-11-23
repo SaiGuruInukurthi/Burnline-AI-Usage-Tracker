@@ -37,9 +37,10 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 687 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 702 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
+dotnet build BurnlineApp -p:Platform=x64      # the app itself (outside the solution)
 ```
 
 `global.json` selects Microsoft.Testing.Platform as the test runner: plain
@@ -77,9 +78,19 @@ the heat scale, project rename/merge, and a change feed no view polls. The phase
 idle sync 2 ms, 24,017 events/s sustained insert rate, 112 bytes stored
 per event.
 
-Not built yet: the app itself — the tray, the dashboard, packaging, and
-the full visual layer. Nothing here ships; figures for the performance
-budgets are measured at each phase gate before a phase is called done.
+The app itself now exists as a skeleton (`windows/BurnlineApp/`, built
+with `dotnet build windows\BurnlineApp -p:Platform=x64`): a dark-only
+WinUI window with the day's figures, an H.NotifyIcon tray with open and
+quit, Windows toasts behind the notification seam, the composition root
+that opens the store off the UI thread and starts every loop, and the
+store's failure surface with its ways out. On its first scratch launch
+it imported the entire real Codex history unprompted — every figure
+matching the test suite.
+
+Not built yet: the full dashboard (phase 3's remaining work), packaging,
+and the visual layer (medals, fire, achievements). Nothing here ships;
+figures for the performance budgets are measured at each phase gate
+before a phase is called done.
 
 ## Debug runs
 

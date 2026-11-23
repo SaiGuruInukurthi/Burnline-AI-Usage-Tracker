@@ -1,0 +1,310 @@
+//
+//  AppHost.cs
+//  Burnline (Windows port)
+//
+//  Copyright (C) 2026 Challapalli Harshavardhan Reddy
+//  Licensed under the GNU Affero General Public License v3. See LICENSE and NOTICE.
+//
+
+using System.Diagnostics;
+using BurnlineCore.Models;
+using BurnlineServices.Aggregation;
+using BurnlineServices.Comparisons;
+using BurnlineServices.Data;
+using BurnlineServices.Ingestion;
+using BurnlineServices.Settings;
+using BurnlineServices.Status;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+
+namespace Burnline;
+
+/// <summary>
+/// The composition root: the window and the tray live immediately, the
+/// store opens off the UI thread, and once ingestion is up the dashboard
+/// reads from it. A store that cannot open says why in the window, with
+/// the ways out, rather than waiting for figures that never come.
+/// </summary>
+public sealed class AppHost
+{
+    private readonly DispatcherQueue ui;
+    private readonly CancellationTokenSource stopping = new();
+    private readonly List<Task> loops = [];
+    private MainWindow? window;
+    private TrayIconHost? tray;
+    private Mutex? singleInstance;
+    private LiveIngestion? live;
+    private AppSettingsStore? settings;
+    private bool quitting;
+
+    public AppHost()
+    {
+        ui = DispatcherQueue.GetForCurrentThread();
+    }
+
+    public void Start()
+    {
+        singleInstance = new Mutex(initiallyOwned: true, @"Local\Burnline.App", out var first);
+        if (!first)
+        {
+            // The Mac answers the writer lock with the same verdict; here
+            // the mutex says it before the store is ever touched.
+            window = new MainWindow();
+            window.SetFailure(new StoreFailure.AnotherInstance(), retry: null, stage: null,
+                cancel: null, openFolder: null);
+            window.AppWindow.Closing += (_, args) => args.Cancel = false;
+            window.Activate();
+            return;
+        }
+
+        window = new MainWindow();
+        window.AppWindow.Closing += (_, args) =>
+        {
+            // Closing the dashboard leaves the tray running, the way the
+            // Mac keeps its menu-bar item after its window closes.
+            if (!quitting)
+            {
+                args.Cancel = true;
+                window.AppWindow.Hide();
+            }
+        };
+        window.Activate();
+
+        tray = new TrayIconHost(OpenWindow, Quit);
+        Task.Run(BuildAsync);
+    }
+
+    /// <summary>
+    /// Opens the store, imports what is new, applies the bundled prices,
+    /// and starts every loop: the reconciler watching files, quota on its
+    /// own schedule, the store's maintenance, and the daily price check.
+    /// </summary>
+    private async Task BuildAsync()
+    {
+        var storeDirectory = LiveIngestion.DatabaseDirectory;
+        var settingsPath = Path.Combine(storeDirectory, "settings.json");
+
+        // A restore chosen before the last quit brings its settings with
+        // its database; they are in place before anything reads them.
+        var stagedSettings = DataService.TakeStagedSettings(storeDirectory);
+        settings = new AppSettingsStore(settingsPath);
+        if (stagedSettings is byte[] bytes)
+            settings.Save(AppSettingsStore.Decode(bytes));
+        var loaded = settings.Load();
+
+        try
+        {
+            live = new LiveIngestion(AppContext.BaseDirectory, new ToastNotificationPoster(), loaded);
+
+            // The comparisons are texture: without the corpus they are
+            // left out, and everything else runs.
+            try
+            {
+                live.Notifications.UseMilestones(ComparisonCorpus.Load(
+                    Path.Combine(AppContext.BaseDirectory, "corpus", "comparisons.json")));
+            }
+            catch (ComparisonCorpusException failure)
+            {
+                Debug.WriteLine($"Comparisons are off: {failure.Message}");
+            }
+
+            try
+            {
+                live.Pricing.ApplyLocal();
+            }
+            catch (Exception failure)
+            {
+                Debug.WriteLine($"Bundled prices were not applied: {failure.Message}");
+            }
+
+            await live.Reconciler.ReconcileAsync();
+            ui.TryEnqueue(Connected);
+
+            loops.Add(Task.Run(() => live.Reconciler.RunAsync(stopping.Token)));
+            loops.Add(Task.Run(() => live.Quota.RunAsync(stopping.Token)));
+            loops.Add(Task.Run(() => live.Maintenance.RunAsync(stopping.Token)));
+            loops.Add(Task.Run(() => PriceChecksAsync()));
+            loops.Add(Task.Run(() => PumpChangesAsync()));
+        }
+        catch (Exception failure)
+        {
+            ui.TryEnqueue(() => Failed(StoreFailureExtensions.FromError(failure)));
+        }
+    }
+
+    private void Connected()
+    {
+        if (live is null || window is null)
+            return;
+        window.SetWired(
+            openFolder: () => OpenInExplorer(LiveIngestion.DatabaseDirectory));
+        RefreshFigures();
+    }
+
+    private void Failed(StoreFailure failure)
+    {
+        if (window is null)
+            return;
+        window.SetFailure(failure,
+            retry: failure.CanRetry ? (Action)(() => Relaunch()) : null,
+            stage: backup => StageRestore(backup),
+            cancel: () =>
+            {
+                LiveIngestion.CancelRestore();
+                SetStatus("The staged restore is withdrawn.");
+            },
+            openFolder: () => OpenInExplorer(LiveIngestion.DatabaseDirectory));
+    }
+
+    private async Task PriceChecksAsync()
+    {
+        // The updater answers Fresh inside its daily window, so an hourly
+        // ask costs one file read and never fetches before the day is up.
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+        while (await timer.WaitForNextTickAsync(stopping.Token))
+        {
+            if (live is not null)
+                _ = await live.Pricing.RefreshAsync(force: false);
+        }
+    }
+
+    private async Task PumpChangesAsync()
+    {
+        if (live is null)
+            return;
+        using var subscription = live.Changes.Subscribe();
+        var reader = subscription.Reader;
+        try
+        {
+            while (await reader.WaitToReadAsync(stopping.Token))
+                while (reader.TryRead(out var change))
+                    ui.TryEnqueue(() => Handle(change));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Handle(StatusChange change)
+    {
+        switch (change)
+        {
+            case StatusChange.Usage:
+                RefreshFigures();
+                break;
+            case StatusChange.Quota:
+                RefreshFigures();
+                break;
+            case StatusChange.Storage storage:
+                if (storage.Failure is null)
+                    RefreshFigures();
+                else
+                    Failed(storage.Failure);
+                break;
+        }
+    }
+
+    /// <summary>The dashboard's figures straight off the read services:
+    /// today's totals and the live minute.</summary>
+    private void RefreshFigures()
+    {
+        if (live is null || window is null)
+            return;
+        try
+        {
+            var today = live.Status.Today();
+            var active = live.Status.Live();
+            window.SetFigures(today, active);
+        }
+        catch (Exception failure)
+        {
+            // A read that cannot be answered leaves the last figures
+            // standing; the surface below them says the rest.
+            Debug.WriteLine($"Figures were not read: {failure.Message}");
+        }
+    }
+
+    private void StageRestore(string backup)
+    {
+        try
+        {
+            var plan = LiveIngestion.StageRestore(backup);
+            SetStatus($"Restore staged: the backup's {plan.Inspection.Events} events apply at the next launch.");
+        }
+        catch (Exception failure)
+        {
+            SetStatus($"The backup was not staged: {StoreFailureExtensions.FromError(failure).Cause}");
+        }
+    }
+
+    private void SetStatus(string text)
+    {
+        ui.TryEnqueue(() => window?.SetStatus(text));
+    }
+
+    private void OpenWindow()
+    {
+        ui.TryEnqueue(() =>
+        {
+            window?.AppWindow.Show();
+            window?.Activate();
+        });
+    }
+
+    private static void OpenInExplorer(string folder)
+    {
+        if (Directory.Exists(folder))
+            Process.Start(new ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
+    }
+
+    /// <summary>
+    /// Quits, and opens Burnline again once this process has gone, so the
+    /// next run starts clean. A debug build passes its scratch store on
+    /// through the environment, so a relaunch stays on the same store.
+    /// </summary>
+    private static void Relaunch()
+    {
+        var exe = Environment.ProcessPath;
+        if (exe is null)
+        {
+            Application.Current.Exit();
+            return;
+        }
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+#if DEBUG
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            if (entry.Key is string key && key.StartsWith("BURNLINE_", StringComparison.Ordinal) &&
+                entry.Value is string value)
+                start.Environment[key] = value;
+#endif
+        Process.Start(start);
+        Application.Current.Exit();
+    }
+
+    /// <summary>Leaves every loop, lets the store settle, and goes. The
+    /// tray and the window go last, so nothing is torn down while it can
+    /// still be seen.</summary>
+    public void Quit()
+    {
+        quitting = true;
+        stopping.Cancel();
+        Task.Run(async () =>
+        {
+            try
+            {
+                await Task.WhenAll(loops);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            live?.Maintenance.AtQuit();
+            live?.Dispose();
+            ui.TryEnqueue(() =>
+            {
+                tray?.Dispose();
+                window?.Close();
+                Application.Current.Exit();
+            });
+        });
+    }
+}

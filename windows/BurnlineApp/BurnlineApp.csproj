@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows app itself: the composition root, the tray and the
+       dashboard window over the four libraries. Built separately from the
+       package solution, the way the Mac's app target lives beside its
+       package, so the library test run never needs this project's
+       platform-specific switches.
+
+       Build: dotnet build windows\BurnlineApp -p:Platform=x64 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.26100.0</SupportedOSPlatformVersion>
+    <RootNamespace>Burnline</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Self-contained Windows App SDK: the runtime need not be installed
+         machine-wide, so a clean machine stays clean. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Packages\Sources\BurnlineCore\BurnlineCore.csproj" />
+    <ProjectReference Include="..\Packages\Sources\BurnlineStore\BurnlineStore.csproj" />
+    <ProjectReference Include="..\Packages\Sources\BurnlineProviders\BurnlineProviders.csproj" />
+    <ProjectReference Include="..\Packages\Sources\BurnlineServices\BurnlineServices.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shared prices and comparison units, bundled beside the exe
+         exactly as the Mac bundles them in its resources. The schema's SQL
+         travels the same way through the Store project. -->
+    <Content Include="..\..\shared\pricing\*.json" Link="pricing\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\corpus\comparisons.json" Link="corpus\comparisons.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
