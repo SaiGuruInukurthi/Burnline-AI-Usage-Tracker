@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 738 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 741 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 dotnet build BurnlineApp -p:Platform=x64      # the app itself (outside the solution)
@@ -89,11 +89,18 @@ matching the test suite. The interface's data layer lives in
 `BurnlineUI`: the figures `Format` writes (the same words the tray and
 dashboard show), a `StatusModel` that follows pushed changes instead of
 polling and starts the day over at midnight, and a plain
-`DashboardModel` — tabs, ranges, filters, breakdown and chart series —
-whose views are the next block.
+`DashboardModel` — tabs, ranges, filters, breakdown and chart series.
 
-Not built yet: the dashboard's views (the XAML over those models, the
-tray flyout, the Win2D chart), packaging, and the visual layer (medals,
+The dashboard's views are the window itself now: the toolbar (metric
+and range), the four headline figures, a Win2D bar chart over the
+range's buckets, the models breakdown with shares, and the limits
+panel. The tray's left click opens a flyout — the Mac popover's plain
+analog, borderless and always-on-top near the cursor, gone when it
+loses focus — with today's figures, one card per quota window, the
+live minute, and the way into the full dashboard. Every figure on
+screen is pushed by the change feed; none is polled.
+
+Not built yet: packaging, and the visual layer (medals,
 fire, achievements). Nothing here ships; figures for the performance
 budgets are measured at each phase gate before a phase is called done.
 

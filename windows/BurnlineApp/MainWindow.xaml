@@ -9,27 +9,100 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Burnline">
 
-  <!-- The phase-3 skeleton dashboard: today's figures and the live minute
-       over the read services, with the store's failure surface below. The
-       full dashboard replaces this content in its own block. -->
-  <Grid Padding="36" RowSpacing="12" Background="#1B1B1F">
+  <!-- The plain dashboard: the toolbar, the headline figures, the chart,
+       the breakdown table and the limits, every figure read from the
+       models the change feed keeps current. -->
+  <Grid Padding="24" RowSpacing="14" Background="#1B1B1F">
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <TextBlock Grid.Row="0" Text="Today" FontSize="16" Foreground="#9A9AA5"/>
-    <TextBlock Grid.Row="1" x:Name="TodayText" FontSize="34" FontWeight="SemiBold"
-               Text="Reading your usage…" Foreground="#EDEDF2"/>
-    <TextBlock Grid.Row="2" x:Name="StatusText" FontSize="14" Foreground="#9A9AA5"
-               TextWrapping="Wrap"/>
+    <StackPanel Grid.Row="0" Spacing="4">
+      <TextBlock x:Name="Headline" FontSize="22" FontWeight="SemiBold"
+                 Foreground="#EDEDF2" Text="Reading your usage…"/>
+      <TextBlock x:Name="StatusLine" FontSize="13" Foreground="#9A9AA5" TextWrapping="Wrap"/>
+    </StackPanel>
 
-    <StackPanel Grid.Row="4" x:Name="FailurePanel" Visibility="Collapsed" Spacing="12" Padding="0,12">
-      <TextBlock x:Name="FailureText" FontSize="15" Foreground="#E58989" TextWrapping="Wrap"/>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
+      <ComboBox x:Name="MetricSelector" MinWidth="120" SelectionChanged="OnMetricChanged">
+        <ComboBoxItem Content="Cost" />
+        <ComboBoxItem Content="Tokens" />
+        <ComboBoxItem Content="Limits" />
+      </ComboBox>
+      <ComboBox x:Name="RangeSelector" MinWidth="110" SelectionChanged="OnRangeChanged">
+        <ComboBoxItem Content="Today" />
+        <ComboBoxItem Content="7D" />
+        <ComboBoxItem Content="30D" />
+        <ComboBoxItem Content="90D" />
+        <ComboBoxItem Content="YTD" />
+        <ComboBoxItem Content="1Y" />
+        <ComboBoxItem Content="All" />
+      </ComboBox>
+      <TextBlock x:Name="FilterLine" FontSize="12" Foreground="#9A9AA5"
+                 VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button x:Name="ClearFiltersButton" Content="Clear filters"
+              Visibility="Collapsed" Click="OnClearFilters"/>
+    </StackPanel>
+
+    <Grid Grid.Row="2" ColumnSpacing="24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock Text="Tokens" FontSize="12" Foreground="#9A9AA5"/>
+        <TextBlock x:Name="TokensFigure" FontSize="22" FontWeight="SemiBold" Foreground="#EDEDF2" Text="—"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="2">
+        <TextBlock Text="Cost" FontSize="12" Foreground="#9A9AA5"/>
+        <TextBlock x:Name="CostFigure" FontSize="22" FontWeight="SemiBold" Foreground="#EDEDF2" Text="—"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="2">
+        <TextBlock Text="Cache savings" FontSize="12" Foreground="#9A9AA5"/>
+        <TextBlock x:Name="SavingsFigure" FontSize="22" FontWeight="SemiBold" Foreground="#EDEDF2" Text="—"/>
+      </StackPanel>
+      <StackPanel Grid.Column="3" Spacing="2">
+        <TextBlock Text="Sessions" FontSize="12" Foreground="#9A9AA5"/>
+        <TextBlock x:Name="SessionsFigure" FontSize="22" FontWeight="SemiBold" Foreground="#EDEDF2" Text="—"/>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="3" x:Name="ChartHost" Height="220" Background="#161619"
+            CornerRadius="6" Padding="8">
+    </Border>
+
+    <TextBlock Grid.Row="4" Text="Models" FontSize="12" Foreground="#9A9AA5"/>
+    <ListView Grid.Row="5" x:Name="BreakdownList" SelectionMode="None">
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <Grid Margin="0,4" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2.2*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="0.7*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13"
+                       Foreground="#EDEDF2" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="1" Text="{Binding Tokens}" FontSize="13" Foreground="#C9C9D2"/>
+            <TextBlock Grid.Column="2" Text="{Binding Cost}" FontSize="13" Foreground="#C9C9D2"/>
+            <TextBlock Grid.Column="3" Text="{Binding Share}" FontSize="13" Foreground="#9A9AA5"/>
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+
+    <StackPanel Grid.Row="6" x:Name="FailurePanel" Visibility="Collapsed" Spacing="12">
+      <TextBlock x:Name="FailureText" FontSize="14" Foreground="#E58989" TextWrapping="Wrap"/>
       <StackPanel Orientation="Horizontal" Spacing="10">
         <Button x:Name="OpenFolderButton" Content="Open the store folder" Visibility="Collapsed"/>
         <Button x:Name="StageBackupButton" Content="Stage a backup…" Visibility="Collapsed"/>
@@ -38,7 +111,7 @@
       </StackPanel>
     </StackPanel>
 
-    <TextBlock Grid.Row="5" Text="Burnline keeps its figures on this machine only."
+    <TextBlock Grid.Row="7" Text="Burnline keeps its figures on this machine only."
                FontSize="12" Foreground="#6E6E79"/>
   </Grid>
 </Window>

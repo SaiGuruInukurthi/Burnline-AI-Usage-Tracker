@@ -14,6 +14,7 @@ using BurnlineServices.Data;
 using BurnlineServices.Ingestion;
 using BurnlineServices.Settings;
 using BurnlineServices.Status;
+using BurnlineUI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -31,10 +32,13 @@ public sealed class AppHost
     private readonly CancellationTokenSource stopping = new();
     private readonly List<Task> loops = [];
     private MainWindow? window;
+    private FlyoutWindow? flyout;
     private TrayIconHost? tray;
     private Mutex? singleInstance;
     private LiveIngestion? live;
     private AppSettingsStore? settings;
+    private StatusModel status = null!;
+    private DashboardModel dashboard = null!;
     private bool quitting;
 
     public AppHost()
@@ -57,6 +61,12 @@ public sealed class AppHost
             return;
         }
 
+        // The models exist before the store does, so the window and the
+        // flyout show their loading state at once and fill when the
+        // services connect.
+        status = new StatusModel();
+        dashboard = new DashboardModel();
+
         window = new MainWindow();
         window.AppWindow.Closing += (_, args) =>
         {
@@ -70,9 +80,20 @@ public sealed class AppHost
         };
         window.Activate();
 
-        tray = new TrayIconHost(OpenWindow, Quit);
+        tray = new TrayIconHost(ShowFlyout, OpenWindow, RefreshQuota, Quit);
         Task.Run(BuildAsync);
     }
+
+    /// <summary>The tray's flyout, the popover the Mac's menu-bar item
+    /// opens: it shows what the status model already holds.</summary>
+    private void ShowFlyout()
+    {
+        flyout ??= new FlyoutWindow();
+        flyout.Attach(status, OpenWindow);
+        flyout.ShowNearCursor();
+    }
+
+    private void RefreshQuota() => _ = status.RefreshAsync();
 
     /// <summary>
     /// Opens the store, imports what is new, applies the bundled prices,
@@ -136,9 +157,12 @@ public sealed class AppHost
     {
         if (live is null || window is null)
             return;
-        window.SetWired(
+        // The models follow the pushed change feed from here on; the
+        // window and the flyout render whatever they publish.
+        status.Connect(live.Status, live.Quota, live.Changes, live.Calendar);
+        dashboard.Connect(live.Aggregation, live.Catalog, live.Changes, live.Calendar);
+        window.SetWired(dashboard, status,
             openFolder: () => OpenInExplorer(LiveIngestion.DatabaseDirectory));
-        RefreshFigures();
     }
 
     private void Failed(StoreFailure failure)
@@ -187,41 +211,11 @@ public sealed class AppHost
 
     private void Handle(StatusChange change)
     {
-        switch (change)
-        {
-            case StatusChange.Usage:
-                RefreshFigures();
-                break;
-            case StatusChange.Quota:
-                RefreshFigures();
-                break;
-            case StatusChange.Storage storage:
-                if (storage.Failure is null)
-                    RefreshFigures();
-                else
-                    Failed(storage.Failure);
-                break;
-        }
-    }
-
-    /// <summary>The dashboard's figures straight off the read services:
-    /// today's totals and the live minute.</summary>
-    private void RefreshFigures()
-    {
-        if (live is null || window is null)
-            return;
-        try
-        {
-            var today = live.Status.Today();
-            var active = live.Status.Live();
-            window.SetFigures(today, active);
-        }
-        catch (Exception failure)
-        {
-            // A read that cannot be answered leaves the last figures
-            // standing; the surface below them says the rest.
-            Debug.WriteLine($"Figures were not read: {failure.Message}");
-        }
+        // The figures are the models' business — they follow the same
+        // feed themselves. The failure surface stays the app's, since its
+        // ways out live here.
+        if (change is StatusChange.Storage { Failure: { } failure })
+            Failed(failure);
     }
 
     private void StageRestore(string backup)

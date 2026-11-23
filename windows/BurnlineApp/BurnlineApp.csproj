@@ -28,11 +28,13 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Packages\Sources\BurnlineCore\BurnlineCore.csproj" />
+    <ProjectReference Include="..\Packages\Sources\BurnlineUI\BurnlineUI.csproj" />
     <ProjectReference Include="..\Packages\Sources\BurnlineStore\BurnlineStore.csproj" />
     <ProjectReference Include="..\Packages\Sources\BurnlineProviders\BurnlineProviders.csproj" />
     <ProjectReference Include="..\Packages\Sources\BurnlineServices\BurnlineServices.csproj" />

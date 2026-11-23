@@ -13,23 +13,28 @@ using Microsoft.UI.Xaml.Controls;
 namespace Burnline;
 
 /// <summary>
-/// The menu bar of the Windows world: the tray icon and its two choices,
-/// open and quit. A left click opens the dashboard, as the Mac's menu-bar
-/// item does; the menu is the native one, on the icon's own square.
+/// The menu bar of the Windows world: the tray icon, the flyout it opens
+/// on a left click, and the native menu on its own square. The Mac's
+/// menu-bar item opens its popover the same way; the dashboard opens from
+/// the flyout or the menu.
 /// </summary>
 public sealed class TrayIconHost : IDisposable
 {
     private readonly TaskbarIcon icon;
 
-    public TrayIconHost(Action openWindow, Action quit)
+    public TrayIconHost(Action openFlyout, Action openDashboard, Action refresh, Action quit)
     {
-        var open = new MenuFlyoutItem { Text = "Open" };
-        open.Click += (_, _) => openWindow();
+        var dashboard = new MenuFlyoutItem { Text = "Open the dashboard" };
+        dashboard.Click += (_, _) => openDashboard();
+        var check = new MenuFlyoutItem { Text = "Refresh now" };
+        check.Click += (_, _) => refresh();
         var exit = new MenuFlyoutItem { Text = "Quit" };
         exit.Click += (_, _) => quit();
 
         var menu = new MenuFlyout();
-        menu.Items.Add(open);
+        menu.Items.Add(dashboard);
+        menu.Items.Add(check);
+        menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(exit);
 
         icon = new TaskbarIcon
@@ -40,7 +45,7 @@ public sealed class TrayIconHost : IDisposable
                 new Uri("ms-appx:///app.ico")),
             NoLeftClickDelay = true,
         };
-        icon.LeftClickCommand = new RelayCommand(openWindow);
+        icon.LeftClickCommand = new RelayCommand(openFlyout);
     }
 
     public void Dispose()
