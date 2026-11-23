@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The MSIX face of the app, for the store/direct channel. The Velopack
+  channel ships the same exe unpackaged and never reads this file.
+
+  The database lives in %APPDATA%\Burnline, where the unpackaged build
+  already keeps it, so both channels share one store and an uninstall
+  leaves it alone: AppData writes are unvirtualized by the restricted
+  capability plus the disabled write-virtualization properties, and the
+  store is never inside the package's own state.
+-->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap desktop desktop6 rescap">
+
+  <Identity Name="io.github.igharsha7.burnline"
+            Publisher="CN=Burnline Dev"
+            Version="0.4.0.0" />
+
+  <Properties>
+    <DisplayName>Burnline</DisplayName>
+    <PublisherDisplayName>Challapalli Harshavardhan Reddy</PublisherDisplayName>
+    <Logo>Logo.png</Logo>
+    <!-- Both channels on one database (the plan's O4): the app's writes to
+         %APPDATA%\Burnline go to the real folder, visible to the unpackaged
+         build and surviving uninstall. -->
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop"
+                        MinVersion="10.0.22000.0"
+                        MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Applications>
+    <Application Id="Burnline"
+                 Executable="Burnline.exe"
+                 EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+          DisplayName="Burnline"
+          Description="AI coding usage, plan limits and what that usage would cost at API prices."
+          BackgroundColor="#1A1A1A"
+          Square150x150Logo="Square150x150Logo.png"
+          Square44x44Logo="Square44x44Logo.png" />
+      <Extensions>
+        <!-- Launch at login (the Mac's LoginItem): the user turns it on in
+             Settings; the system runs it without raising the window. -->
+        <desktop:Extension Category="windows.startupTask"
+                           Executable="Burnline.exe"
+                           EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="BurnlineStartup"
+                               Enabled="false"
+                               DisplayName="Burnline" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+
+</Package>

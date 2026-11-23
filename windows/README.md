@@ -22,7 +22,7 @@ root docs disagrees with the code, the docs win.
 | `Packages/Tests/` | One test project per library, xUnit v3, every guard proven to bite |
 | `smoke/` | The WinUI 3 smoke window that proved the UI toolchain |
 | `tools/CorpusGen` | Regenerates the shared conformance corpus's database |
-| `scripts/` | The AGPL header check |
+| `scripts/` | The AGPL header check and the packaging scripts (dev certificate, MSIX, Velopack) |
 | `.agent/` | Local-only working context (plan, ledger, notes) — untracked on purpose |
 
 The dependency rule matches the Mac: Core imports nothing; Store imports
@@ -107,7 +107,23 @@ memory 189.5 MB working set / 138.8 MB private (the Mac's footprint is
 range warm in at most 7.2 ms against the 100 ms budget, measured over a
 copy of the real store and repeatable via an opt-in performance test.
 
-Not built yet: packaging, and the visual layer (medals,
+Both distribution channels are proven. The MSIX channel packs the
+published app with `makeappx` and signs it (`scripts\make-msix.ps1`,
+after `scripts\make-cert.ps1` makes the dev certificate); its manifest
+disables AppData write virtualization, so the packaged app writes the
+same `%APPDATA%\Burnline` store a plain run does — one database across
+channels — and uninstalling the package leaves the store alone. The
+direct channel is Velopack: `scripts\pack-velopack.ps1` packs a
+Setup.exe, a portable zip and the stable feed; the Setup installs
+silently, and the app updates itself from the feed — check, download,
+apply, restart. Both channels were proven on this machine: the packaged
+app ran with identity, the installed app self-updated 0.4.5 → 0.4.6 in
+about nine seconds, and after either uninstall the store remained
+byte-identical. Signing is deliberately unsigned for now on a
+self-signed test certificate; the owner swaps in real signing before
+release.
+
+Not built yet: the visual layer (medals,
 fire, achievements). Nothing here ships; figures for the performance
 budgets are measured at each phase gate before a phase is called done.
 

@@ -17,6 +17,8 @@ using BurnlineServices.Status;
 using BurnlineUI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Velopack;
+using Velopack.Exceptions;
 
 namespace Burnline;
 
@@ -48,6 +50,12 @@ public sealed class AppHost
 
     public void Start()
     {
+        // Velopack's hooks come first: the installer's update-restart
+        // arguments are consumed before any window or mutex exists. Away
+        // from a Velopack install it does nothing, so the MSIX channel and
+        // dev runs pass through.
+        VelopackApp.Build().Run();
+
         singleInstance = new Mutex(initiallyOwned: true, @"Local\Burnline.App", out var first);
         if (!first)
         {
@@ -146,6 +154,7 @@ public sealed class AppHost
             loops.Add(Task.Run(() => live.Maintenance.RunAsync(stopping.Token)));
             loops.Add(Task.Run(() => PriceChecksAsync()));
             loops.Add(Task.Run(() => PumpChangesAsync()));
+            loops.Add(Task.Run(() => UpdateChecksAsync()));
         }
         catch (Exception failure)
         {
@@ -189,6 +198,81 @@ public sealed class AppHost
         {
             if (live is not null)
                 _ = await live.Pricing.RefreshAsync(force: false);
+        }
+    }
+
+    /// <summary>
+    /// The Velopack channel's self-update: checks the release feed every
+    /// six hours and, when a release is found, downloads it and applies it
+    /// with a restart. The manager throws NotInstalledException everywhere
+    /// the app is not a Velopack install — the MSIX channel updates through
+    /// the store, a dev run through the debugger. A debug build points the
+    /// manager at <c>BURNLINE_UPDATE_DIR</c> so a release feed can be
+    /// rehearsed against a local folder.
+    /// </summary>
+    private async Task UpdateChecksAsync()
+    {
+        var first = true;
+        while (!stopping.IsCancellationRequested)
+        {
+            try
+            {
+#if DEBUG
+                var scratch = Environment.GetEnvironmentVariable("BURNLINE_UPDATE_DIR");
+                var manager = string.IsNullOrEmpty(scratch)
+                    ? new UpdateManager()
+                    : new UpdateManager(scratch);
+#else
+                var manager = new UpdateManager();
+#endif
+                UpdateLog("checking for updates");
+                var update = await manager.CheckForUpdatesAsync();
+                if (update is not null)
+                {
+                    UpdateLog($"found {update.TargetFullRelease.Version}; downloading");
+                    await manager.DownloadUpdatesAsync(update);
+                    UpdateLog("downloaded; applying and restarting");
+                    manager.ApplyUpdatesAndRestart(update);
+                }
+                else
+                {
+                    UpdateLog("no update");
+                }
+            }
+            catch (NotInstalledException)
+            {
+                // Not a Velopack install (MSIX channel, dev run): there is
+                // nothing to check with, now or ever.
+                return;
+            }
+            catch (Exception failure)
+            {
+                // The check, the download or the apply failed for a reason
+                // worth seeing; the next cycle tries again.
+                UpdateLog("update failed: " + failure.GetType().Name + ": " + failure.Message);
+            }
+
+            var wait = first ? TimeSpan.FromMinutes(10) : TimeSpan.FromHours(6);
+            first = false;
+            try { await Task.Delay(wait, stopping.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>The update loop's own scratch log, so a silent failure in
+    /// the apply step can be seen. Debug builds only; the release loop is
+    /// silent by the same rule that keeps the app's console quiet.</summary>
+    [Conditional("DEBUG")]
+    private static void UpdateLog(string message)
+    {
+        try
+        {
+            File.AppendAllText(
+                Path.Combine(LiveIngestion.DatabaseDirectory, "update-debug.log"),
+                DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine);
+        }
+        catch (IOException)
+        {
         }
     }
 
