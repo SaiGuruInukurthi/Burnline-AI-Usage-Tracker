@@ -20,6 +20,10 @@ public readonly record struct Nanodollars(long Value) : IComparable<Nanodollars>
 
     public static readonly Nanodollars Zero = new(0);
 
+    /// <summary>The amount in dollars as a decimal, for the currency
+    /// formatter. Exact decimal arithmetic; money never touches a float.</summary>
+    public decimal DecimalDollars => Value / (decimal)PerDollar;
+
     public int CompareTo(Nanodollars other) => Value.CompareTo(other.Value);
 
     /// <summary>

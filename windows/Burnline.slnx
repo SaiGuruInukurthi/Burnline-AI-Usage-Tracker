@@ -5,12 +5,14 @@
     <Project Path="Packages/Sources/BurnlineProviders/BurnlineProviders.csproj" />
     <Project Path="Packages/Sources/BurnlineServices/BurnlineServices.csproj" />
     <Project Path="Packages/Sources/BurnlineStore/BurnlineStore.csproj" />
+    <Project Path="Packages/Sources/BurnlineUI/BurnlineUI.csproj" />
   </Folder>
   <Folder Name="/Packages/Tests/">
     <Project Path="Packages/Tests/BurnlineCoreTests/BurnlineCoreTests.csproj" />
     <Project Path="Packages/Tests/BurnlineProvidersTests/BurnlineProvidersTests.csproj" />
     <Project Path="Packages/Tests/BurnlineServicesTests/BurnlineServicesTests.csproj" />
     <Project Path="Packages/Tests/BurnlineStoreTests/BurnlineStoreTests.csproj" />
+    <Project Path="Packages/Tests/BurnlineUITests/BurnlineUITests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/CorpusGen/CorpusGen.csproj" />

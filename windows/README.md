@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 702 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 738 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 dotnet build BurnlineApp -p:Platform=x64      # the app itself (outside the solution)
@@ -85,12 +85,17 @@ quit, Windows toasts behind the notification seam, the composition root
 that opens the store off the UI thread and starts every loop, and the
 store's failure surface with its ways out. On its first scratch launch
 it imported the entire real Codex history unprompted — every figure
-matching the test suite.
+matching the test suite. The interface's data layer lives in
+`BurnlineUI`: the figures `Format` writes (the same words the tray and
+dashboard show), a `StatusModel` that follows pushed changes instead of
+polling and starts the day over at midnight, and a plain
+`DashboardModel` — tabs, ranges, filters, breakdown and chart series —
+whose views are the next block.
 
-Not built yet: the full dashboard (phase 3's remaining work), packaging,
-and the visual layer (medals, fire, achievements). Nothing here ships;
-figures for the performance budgets are measured at each phase gate
-before a phase is called done.
+Not built yet: the dashboard's views (the XAML over those models, the
+tray flyout, the Win2D chart), packaging, and the visual layer (medals,
+fire, achievements). Nothing here ships; figures for the performance
+budgets are measured at each phase gate before a phase is called done.
 
 ## Debug runs
 
