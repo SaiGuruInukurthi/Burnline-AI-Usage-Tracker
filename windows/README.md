@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 741 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 742 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 dotnet build BurnlineApp -p:Platform=x64      # the app itself (outside the solution)
@@ -99,6 +99,13 @@ analog, borderless and always-on-top near the cursor, gone when it
 loses focus — with today's figures, one card per quota window, the
 live minute, and the way into the full dashboard. Every figure on
 screen is pushed by the change feed; none is polled.
+
+Phase 3 closed inside its gate, measured on a release build: idle CPU
+0.104% of one core over 45 s tray-only (the Mac reports 0.0%), tray
+memory 189.5 MB working set / 138.8 MB private (the Mac's footprint is
+115 MB — the delta is the self-contained runtime), and every dashboard
+range warm in at most 7.2 ms against the 100 ms budget, measured over a
+copy of the real store and repeatable via an opt-in performance test.
 
 Not built yet: packaging, and the visual layer (medals,
 fire, achievements). Nothing here ships; figures for the performance

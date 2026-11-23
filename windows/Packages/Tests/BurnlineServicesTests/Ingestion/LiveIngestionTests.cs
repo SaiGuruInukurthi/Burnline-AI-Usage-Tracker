@@ -123,6 +123,9 @@ public sealed class LiveIngestionTests : IDisposable
         Assert.Equal("Reading Claude Code's login is off; allow it in Settings.", failure.Error.Reason);
     }
 
+#if DEBUG
+    // The variable is honoured only in a debug build, so the test exists
+    // only there too; a release build compiles the guard out.
     [Fact(DisplayName = "A debug build follows the scratch store variable, a release one would not")]
     public void a_debug_build_follows_the_scratch_store_variable()
     {
@@ -140,6 +143,7 @@ public sealed class LiveIngestionTests : IDisposable
             Environment.SetEnvironmentVariable("BURNLINE_STORE_DIR", previous);
         }
     }
+#endif
 
     /// <summary>Answers one weekly window at 40 percent, whatever is
     /// asked of it.</summary>
