@@ -8,6 +8,7 @@
 
 using System.Globalization;
 using BurnlineCore.Models;
+using BurnlineCore.Providers;
 using BurnlineCore.Quota;
 using BurnlineCore.Time;
 using BurnlineServices.Comparisons;
@@ -86,6 +87,16 @@ public sealed class NotificationService
     /// so a history imported at onboarding does not announce a billion.
     /// </summary>
     private double? lifetimeSeen;
+    /// <summary>How long between achievement checks: a history read is not
+    /// free, and medals do not arrive faster than minutes.</summary>
+    public const long AchievementIntervalSeconds = 300;
+    private long? achievementsCheckedAt;
+    private CancellationTokenSource? achievementsSleep;
+    private readonly Action? awardAchievements;
+
+    /// <summary>Whether a new medal posts a notification. Reading them is
+    /// always on; this only silences the announcement.</summary>
+    public bool AchievementsEnabled { get; set; } = true;
 
     public NotificationService(
         BurnlineDatabase database,
@@ -93,11 +104,13 @@ public sealed class NotificationService
         LocalCalendar calendar,
         TimeProvider clock,
         AlertSettings? settings = null,
-        CultureInfo? culture = null)
+        CultureInfo? culture = null,
+        Action? awardAchievements = null)
     {
         this.database = database;
         this.poster = poster;
         this.clock = clock;
+        this.awardAchievements = awardAchievements;
         planner = new AlertPlanner(settings ?? new AlertSettings(), calendar, culture);
     }
 
@@ -133,8 +146,9 @@ public sealed class NotificationService
     }
 
     /// <summary>
-    /// New usage was imported: checks the milestones and the spend alerts.
-    /// The achievements check joins this when the medal system arrives.
+    /// New usage was imported: checks the milestones, the spend alerts and
+    /// the medals. Spend goes first because it is cheap where the medals
+    /// read the whole history.
     /// </summary>
     public async Task NoteUsageAsync()
     {
@@ -143,11 +157,96 @@ public sealed class NotificationService
         {
             await CheckMilestoneAsync();
             await CheckSpendAsync();
+            await CheckAchievementsAsync();
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Awards whatever the history has earned and announces what is new.
+    /// A check due sooner than the interval runs after the remainder, on
+    /// the injected clock, so usage arriving in bursts costs one read.
+    /// </summary>
+    private async Task CheckAchievementsAsync()
+    {
+        var now = NowSeconds();
+        if (achievementsCheckedAt is long last && now - last < AchievementIntervalSeconds)
+        {
+            ScheduleAchievementsCheck(AchievementIntervalSeconds - (now - last));
+            return;
+        }
+        achievementsCheckedAt = now;
+        awardAchievements?.Invoke();
+        var (found, firstEver) = database.Achievements.TakeUnannounced(now);
+        if (found.Count == 0 || firstEver || !AchievementsEnabled)
+            return;
+        var catalogue = AchievementBadge.Catalogue(ProviderKeys.All);
+        if (Announcement(found, catalogue) is not (string title, string body))
+            return;
+        await ShowAsync(title, body, $"{AchievementPrefix}.{now}");
+    }
+
+    private void ScheduleAchievementsCheck(long afterSeconds)
+    {
+        achievementsSleep?.Cancel();
+        var cts = new CancellationTokenSource();
+        achievementsSleep = cts;
+        // The timer is registered before this returns, so a clock advanced
+        // by a test fires it; the finish runs off the calling thread.
+        var delay = Task.Delay(TimeSpan.FromSeconds(afterSeconds), clock, cts.Token);
+        _ = FinishAchievementsCheckAsync(delay, cts);
+    }
+
+    private async Task FinishAchievementsCheckAsync(Task delay, CancellationTokenSource cts)
+    {
+        try
+        {
+            await delay;
+            await gate.WaitAsync(cts.Token);
+            try
+            {
+                await CheckAchievementsAsync();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Superseded by a newer schedule or shut down.
+        }
+        finally
+        {
+            if (ReferenceEquals(achievementsSleep, cts))
+                achievementsSleep = null;
+            cts.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// What a batch of new medals says: one by name, many counted, with the
+    /// medal's metal and its shelf. Null when none of them is a medal this
+    /// build knows to name.
+    /// </summary>
+    public static (string Title, string Body)? Announcement(
+        IReadOnlyList<Achievement> achievements, IReadOnlyList<AchievementBadge> catalogue)
+    {
+        var badges = new List<AchievementBadge>(achievements.Count);
+        foreach (var achievement in achievements)
+            if (catalogue.FirstOrDefault(badge => badge.Matches(achievement)) is { } badge)
+                badges.Add(badge);
+        return badges.Count switch
+        {
+            0 => null,
+            1 => ($"New medal: {badges[0].Title}",
+                  $"{badges[0].MetalName} · {badges[0].Category.Title()}. Click to see it."),
+            _ => ($"{badges.Count} new medals",
+                  $"{string.Join(" and ", badges.Select(badge => badge.Title))}. Click to see them."),
+        };
     }
 
     /// <summary>Whether the system lets Burnline notify. Reading it never asks.</summary>

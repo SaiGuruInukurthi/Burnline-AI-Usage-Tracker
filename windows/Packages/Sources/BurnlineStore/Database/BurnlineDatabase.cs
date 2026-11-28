@@ -144,6 +144,11 @@ public sealed class BurnlineDatabase : IDisposable
     public IngestionWriter Ingestion => new(this);
     public QuotaRepository Quota => new(this);
     public NotificationRepository Notifications => new(this);
+
+    /// <summary>The medals on the shelves, earned, announced and
+    /// celebrated once each.</summary>
+    public AchievementRepository Achievements => new(this);
+
     public Compactor Compaction => new(this);
     public Maintenance Maintenance => new(this);
     public ExportRepository Exports => new(this);

@@ -52,6 +52,32 @@ public sealed class SessionRepository(BurnlineDatabase database)
         return Convert.ToInt64(find.ExecuteScalar());
     }
 
+    /// <summary>Every session, for the achievements history.</summary>
+    public IReadOnlyList<Session> All() =>
+        database.Read(connection =>
+        {
+            using var command = new SqliteCommand(
+                """
+                SELECT s.id, s.source_session_id, s.project_id, s.started_at, s.ended_at, p.key
+                FROM sessions s JOIN providers p ON p.id = s.provider_id
+                ORDER BY s.started_at
+                """,
+                connection);
+            using var reader = command.ExecuteReader();
+            var sessions = new List<Session>();
+            while (reader.Read())
+            {
+                sessions.Add(new Session(
+                    reader.GetInt64(0),
+                    reader.GetString(5),
+                    reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                    reader.GetInt64(3),
+                    reader.IsDBNull(4) ? null : reader.GetInt64(4)));
+            }
+            return (IReadOnlyList<Session>)sessions;
+        });
+
     /// <summary>
     /// The sessions with these ids, in no particular order; unknown ids are
     /// left out. The provider's key travels with each, so the reader never

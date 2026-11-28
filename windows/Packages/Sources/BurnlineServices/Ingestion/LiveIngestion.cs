@@ -114,7 +114,8 @@ public sealed class LiveIngestion : IDisposable
         Activity = new ActivityService(database, aggregation, Calendar, clock);
         Status = new StatusService(aggregation, Calendar, clock);
 
-        var notifications = new NotificationService(database, poster, Calendar, clock);
+        var notifications = new NotificationService(
+            database, poster, Calendar, clock, awardAchievements: Activity.AwardNow);
         Notifications = notifications;
         Quota = new QuotaActor(
             database,
