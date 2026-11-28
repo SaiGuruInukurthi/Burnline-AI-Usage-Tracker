@@ -37,7 +37,7 @@ installed per-user, invoke it by its full path
 bare `dotnet` work.
 
 ```sh
-dotnet test --solution Burnline.slnx          # from this directory; all 866 tests
+dotnet test --solution Burnline.slnx          # from this directory; all 888 tests
 powershell -ExecutionPolicy Bypass -File scripts\check-headers.ps1
 dotnet run --project tools\CorpusGen          # regenerate shared/conformance/corpus.sqlite
 dotnet build BurnlineApp -p:Platform=x64      # the app itself (outside the solution)
