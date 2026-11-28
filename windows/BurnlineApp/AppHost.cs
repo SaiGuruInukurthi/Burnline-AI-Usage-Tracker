@@ -110,6 +110,26 @@ public sealed class AppHost
     /// </summary>
     private async Task BuildAsync()
     {
+#if DEBUG
+        // A debug build given BURNLINE_MEDAL_SHEET draws every medal to that
+        // folder and quits: the art inspected without the shelves first.
+        if (Environment.GetEnvironmentVariable("BURNLINE_MEDAL_SHEET") is { Length: > 0 } sheetDirectory)
+        {
+            try
+            {
+                var written = await global::BurnlineApp.Medals.MedalSheet.RenderAsync(
+                    Microsoft.Graphics.Canvas.CanvasDevice.GetSharedDevice(), sheetDirectory);
+                foreach (var path in written)
+                    Debug.WriteLine(path);
+            }
+            catch (Exception error)
+            {
+                Debug.WriteLine($"Medal sheets failed: {error}");
+            }
+            Quit();
+            return;
+        }
+#endif
         var storeDirectory = LiveIngestion.DatabaseDirectory;
         var settingsPath = Path.Combine(storeDirectory, "settings.json");
 
